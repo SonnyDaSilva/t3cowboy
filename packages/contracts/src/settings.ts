@@ -643,6 +643,8 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   snapShotFlash: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   snapShotAnimations: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // Desktop only: Option/Alt+Space opens the floating quick ask window.
+  quickAskEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   wordWrap: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   // Opt-in TeX typesetting in rendered Markdown. Off keeps math parsing and
   // KaTeX out of the render path entirely.
@@ -1006,6 +1008,26 @@ export const UsageLimitSourceConfig = Schema.Struct({
   enabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
 });
 export type UsageLimitSourceConfig = typeof UsageLimitSourceConfig.Type;
+
+export const VercelPinnedProject = Schema.Struct({
+  projectId: TrimmedNonEmptyString,
+  teamId: TrimmedNonEmptyString,
+  teamSlug: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+});
+export type VercelPinnedProject = typeof VercelPinnedProject.Type;
+
+/** Each pinned project costs a request per poll, so the list stays short. */
+export const VERCEL_PINNED_PROJECTS_MAX = 12;
+const VercelPinnedProjects = Schema.Array(VercelPinnedProject).check(
+  Schema.isMaxLength(VERCEL_PINNED_PROJECTS_MAX),
+);
+
+export const VercelSettings = Schema.Struct({
+  token: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed("")), secretSetting),
+  projects: VercelPinnedProjects.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+});
+export type VercelSettings = typeof VercelSettings.Type;
 
 export const TextGeneratorKind = Schema.Literals(["openaiCompatible", "anthropic"]);
 export type TextGeneratorKind = typeof TextGeneratorKind.Type;
@@ -1690,6 +1712,10 @@ export const ServerSettings = Schema.Struct({
   secretProviders: Schema.Record(SecretProviderId, SecretProviderConfig).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
+  /** The Vercel projects whose deployments the sidebar reports. */
+  vercel: VercelSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({ token: "", projects: [] })),
+  ),
 
   usageHistoryRetentionDays: UsageHistoryRetentionDays.pipe(
     Schema.withDecodingDefault(Effect.succeed(92)),
@@ -2334,6 +2360,13 @@ export const ServerSettingsPatch = Schema.Struct({
   secretProviders: Schema.optionalKey(
     Schema.Record(SecretProviderId, Schema.NullOr(SecretProviderConfigWrite)),
   ),
+  /** A given list replaces the pinned projects whole. */
+  vercel: Schema.optionalKey(
+    Schema.Struct({
+      token: Schema.optionalKey(Schema.String),
+      projects: Schema.optionalKey(VercelPinnedProjects),
+    }),
+  ),
 
   usageHistoryRetentionDays: Schema.optionalKey(UsageHistoryRetentionDays),
 
@@ -2525,6 +2558,7 @@ export const ClientSettingsPatch = Schema.Struct({
   snapShotSound: Schema.optionalKey(SnapShotSound),
   snapShotFlash: Schema.optionalKey(Schema.Boolean),
   snapShotAnimations: Schema.optionalKey(Schema.Boolean),
+  quickAskEnabled: Schema.optionalKey(Schema.Boolean),
   wordWrap: Schema.optionalKey(Schema.Boolean),
   mathRenderingEnabled: Schema.optionalKey(Schema.Boolean),
 });

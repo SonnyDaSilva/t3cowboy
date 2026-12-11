@@ -293,6 +293,7 @@ function layerTest(input: {
   } satisfies DesktopAppSettings.DesktopAppSettings["Service"]);
 
   const layerElectronWindow = Layer.succeed(ElectronWindow.ElectronWindow, {
+    appRenderers: Effect.succeed(new Map()),
     create: (options) =>
       Effect.sync(() => {
         input.createdWindowOptions?.push(options);

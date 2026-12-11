@@ -4385,6 +4385,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         relationshipToParent: null,
         rootThreadId: command.threadId,
         ...(command.workflowRun === undefined ? {} : { workflowStep: true }),
+        ...(command.quickAsk === true ? { quickAsk: true } : {}),
       },
       forkedFrom: null,
       createdAt: now,

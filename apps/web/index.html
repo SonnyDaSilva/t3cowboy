@@ -11,6 +11,12 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
+      // The desktop quick ask window is transparent around its rounded surface.
+      if (location.hash.startsWith("#/quick-ask") || location.pathname === "/quick-ask") {
+        document.documentElement.classList.add("quick-ask-window");
+      }
+    </script>
+    <script>
       (() => {
         const LIGHT_BACKGROUND = "#ffffff";
         const DARK_BACKGROUND = "#000000";
@@ -427,6 +433,15 @@
       html[data-theme-selected="true"] #boot-shell {
         background: var(--boot-background);
         color: var(--boot-foreground);
+      }
+
+      html.quick-ask-window,
+      html.quick-ask-window body {
+        background: transparent !important;
+      }
+
+      html.quick-ask-window #boot-shell {
+        display: none;
       }
 
       #boot-shell-card {

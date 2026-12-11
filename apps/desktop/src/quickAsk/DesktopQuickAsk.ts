@@ -1,0 +1,190 @@
+import type { ClientSettings, DesktopQuickAskEvent } from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+
+import * as Electron from "electron";
+
+import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import { getDesktopUrl } from "../electron/ElectronProtocol.ts";
+import * as ElectronShell from "../electron/ElectronShell.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import { QUICK_ASK_EVENT_CHANNEL } from "../ipc/channels.ts";
+import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
+import { isSameOriginRendererNavigation } from "../window/DesktopWindow.ts";
+
+const QUICK_ASK_ACCELERATOR = "Alt+Space";
+const QUICK_ASK_WIDTH = 720;
+const QUICK_ASK_INITIAL_HEIGHT = 96;
+const QUICK_ASK_MIN_HEIGHT = 64;
+/** How far down the screen the pill first appears, as a share of the work area. */
+const QUICK_ASK_INITIAL_TOP = 0.22;
+
+export class DesktopQuickAsk extends Context.Service<
+  DesktopQuickAsk,
+  {
+    readonly initialize: Effect.Effect<void>;
+    readonly configure: (settings: ClientSettings) => Effect.Effect<void>;
+    readonly hide: Effect.Effect<void>;
+    readonly setHeight: (height: number) => Effect.Effect<void>;
+  }
+>()("@t3tools/desktop/quickAsk/DesktopQuickAsk") {}
+
+const make = Effect.gen(function* () {
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const electronWindow = yield* ElectronWindow.ElectronWindow;
+  const electronShell = yield* ElectronShell.ElectronShell;
+  const clientSettings = yield* DesktopClientSettings.DesktopClientSettings;
+  const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
+  const applicationUrl = getDesktopUrl(environment.isDevelopment);
+
+  let window: Electron.BrowserWindow | null = null;
+  let registered = false;
+
+  const liveWindow = () => (window !== null && !window.isDestroyed() ? window : null);
+
+  const send = (target: Electron.BrowserWindow, event: DesktopQuickAskEvent) => {
+    if (!target.isDestroyed()) target.webContents.send(QUICK_ASK_EVENT_CHANNEL, event);
+  };
+
+  const createWindow = Effect.fn("desktop.quickAsk.createWindow")(function* () {
+    const display = Electron.screen.getDisplayNearestPoint(Electron.screen.getCursorScreenPoint());
+    const created = yield* electronWindow.create(
+      {
+        width: QUICK_ASK_WIDTH,
+        height: QUICK_ASK_INITIAL_HEIGHT,
+        x: Math.round(display.workArea.x + (display.workArea.width - QUICK_ASK_WIDTH) / 2),
+        y: Math.round(display.workArea.y + display.workArea.height * QUICK_ASK_INITIAL_TOP),
+        show: false,
+        frame: false,
+        transparent: true,
+        // The page draws its own rounded surface and shadow inside the transparent window.
+        hasShadow: false,
+        backgroundColor: "#00000000",
+        alwaysOnTop: true,
+        resizable: false,
+        fullscreenable: false,
+        maximizable: false,
+        minimizable: false,
+        skipTaskbar: true,
+        title: environment.displayName,
+        // A panel takes the keyboard over a full-screen app without activating the main window.
+        ...(environment.platform === "darwin" ? { type: "panel" as const } : {}),
+        webPreferences: {
+          preload: environment.preloadPath,
+          backgroundThrottling: false,
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      },
+      { auxiliary: true, appRenderer: true },
+    );
+    created.setAlwaysOnTop(true, environment.platform === "darwin" ? "floating" : "normal");
+    if (environment.platform === "darwin") {
+      created.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: true,
+        // Electron's temporary UIElement transformation would remove the app from the Dock.
+        skipTransformProcessType: true,
+      });
+    }
+    created.webContents.setWindowOpenHandler(({ url }) => {
+      if (Option.isSome(ElectronShell.parseWebExternalUrl(url))) {
+        void runPromise(electronShell.openExternal(url));
+      }
+      return { action: "deny" };
+    });
+    created.webContents.on("will-navigate", (event, url) => {
+      if (isSameOriginRendererNavigation({ applicationUrl, navigationUrl: url })) return;
+      event.preventDefault();
+      if (Option.isSome(ElectronShell.parseSafeExternalUrl(url))) {
+        void runPromise(electronShell.openExternal(url));
+      }
+    });
+    // Caught here because the app menu would otherwise send Cmd+N to the main window and Cmd+H
+    // would hide the whole app.
+    created.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown" || input.alt || input.shift) return;
+      if (!(environment.platform === "darwin" ? input.meta : input.control)) return;
+      const key = input.key.toLowerCase();
+      if (key === "n") send(created, "new");
+      else if (key === "h") send(created, "history");
+      else if (key === "w") created.hide();
+      else return;
+      event.preventDefault();
+    });
+    created.once("closed", () => {
+      if (window === created) window = null;
+    });
+    void created.loadURL(`${applicationUrl}#/quick-ask`).catch(() => undefined);
+    window = created;
+    return created;
+  });
+
+  const toggle = Effect.gen(function* () {
+    const existing = liveWindow();
+    if (existing !== null && existing.isVisible() && existing.isFocused()) {
+      existing.hide();
+      return;
+    }
+    const target = existing ?? (yield* createWindow());
+    target.show();
+    target.focus();
+    send(target, "shown");
+  }).pipe(
+    Effect.catch((error) => Effect.logWarning("Could not open the quick ask window.", { error })),
+    Effect.withSpan("desktop.quickAsk.toggle"),
+  );
+
+  const configure = Effect.fn("desktop.quickAsk.configure")(function* (settings: ClientSettings) {
+    if (settings.quickAskEnabled === registered) return;
+    if (!settings.quickAskEnabled) {
+      Electron.globalShortcut.unregister(QUICK_ASK_ACCELERATOR);
+      registered = false;
+      liveWindow()?.destroy();
+      return;
+    }
+    registered = Electron.globalShortcut.register(
+      QUICK_ASK_ACCELERATOR,
+      () => void runPromise(toggle),
+    );
+    if (!registered) {
+      yield* Effect.logWarning("Another app holds the quick ask shortcut.", {
+        accelerator: QUICK_ASK_ACCELERATOR,
+      });
+    }
+  });
+
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      if (registered) Electron.globalShortcut.unregister(QUICK_ASK_ACCELERATOR);
+    }),
+  );
+
+  return DesktopQuickAsk.of({
+    initialize: clientSettings.get.pipe(
+      Effect.flatMap((stored) =>
+        configure(Option.getOrElse(stored, () => DEFAULT_CLIENT_SETTINGS)),
+      ),
+      Effect.ignore,
+    ),
+    configure,
+    hide: Effect.sync(() => liveWindow()?.hide()),
+    setHeight: Effect.fn("desktop.quickAsk.setHeight")(function* (height) {
+      yield* Effect.annotateCurrentSpan({ height });
+      const target = liveWindow();
+      if (target === null) return;
+      const bounds = target.getBounds();
+      const { workArea } = Electron.screen.getDisplayMatching(bounds);
+      const next = Math.round(Math.min(Math.max(height, QUICK_ASK_MIN_HEIGHT), workArea.height));
+      if (next === bounds.height) return;
+      // Keeps a tall conversation on screen when the pill sat low.
+      const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - next));
+      target.setBounds({ ...bounds, y, height: next });
+    }),
+  });
+});
+
+export const layer = Layer.effect(DesktopQuickAsk, make);

@@ -12,6 +12,7 @@ import {
   TextGeneratorConfig,
   UsageLimitSourceConfig,
   type UsageLimitSourceId,
+  VercelSettings,
   isSecretReference,
   secretSettingsFields,
 } from "@t3tools/contracts";
@@ -43,6 +44,7 @@ const providerSecretFields = new Map([
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
+const vercelSecretFields = secretSettingsFields(VercelSettings);
 const easDeviceHostSecretFields = secretSettingsFields(EasDeviceHostConfig);
 const simlockDeviceHostSecretFields = secretSettingsFields(SimlockDeviceHostConfig);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
@@ -248,6 +250,11 @@ function mapSecretFieldGroups(
       voiceSecretFields,
       (provider) => `voice-cloud-${provider}`,
     ) as ServerSettings["cloudSpeechCredentials"],
+    vercel: mapFields(
+      settings.vercel,
+      vercelSecretFields,
+      (field) => `vercel-${field}`,
+    ) as ServerSettings["vercel"],
     providerInstances,
     sourceControlHosts,
     usageLimitSources,

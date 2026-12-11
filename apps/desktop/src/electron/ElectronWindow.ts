@@ -110,11 +110,16 @@ export class ElectronWindowOperationError extends Schema.TaggedError<ElectronWin
 export class ElectronWindow extends Context.Service<
   ElectronWindow,
   {
-    /** Auxiliary windows are never returned as the main-or-first fallback. */
+    /**
+     * Auxiliary windows are never returned as the main-or-first fallback. An `appRenderer` window
+     * loads the app itself, so desktop IPC answers it like the main window.
+     */
     readonly create: (
       options: Electron.BrowserWindowConstructorOptions,
-      behavior?: { readonly auxiliary?: boolean },
+      behavior?: { readonly auxiliary?: boolean; readonly appRenderer?: boolean },
     ) => Effect.Effect<Electron.BrowserWindow, ElectronWindowCreateError>;
+    /** Live `appRenderer` windows by their web contents id. */
+    readonly appRenderers: Effect.Effect<ReadonlyMap<number, Electron.BrowserWindow>>;
     readonly main: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly currentMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
     readonly focusedMainOrFirst: Effect.Effect<Option.Option<Electron.BrowserWindow>>;
@@ -148,6 +153,7 @@ export const make = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => Effect.sync(() => windowsForegroundFocus?.close()));
   const mainWindowRef = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
   const auxiliaryWindows = new WeakSet<Electron.BrowserWindow>();
+  const appRenderers = new Map<number, Electron.BrowserWindow>();
   const titleBarOverlayWindows = new WeakSet<Electron.BrowserWindow>();
 
   const listWindows = Effect.try({
@@ -245,6 +251,11 @@ export const make = Effect.gen(function* () {
         try: () => {
           const window = new Electron.BrowserWindow(options);
           if (behavior?.auxiliary === true) auxiliaryWindows.add(window);
+          if (behavior?.appRenderer === true) {
+            const { id } = window.webContents;
+            appRenderers.set(id, window);
+            window.once("closed", () => appRenderers.delete(id));
+          }
           if (options.titleBarOverlay !== undefined && options.titleBarOverlay !== false) {
             titleBarOverlayWindows.add(window);
           }
@@ -253,6 +264,7 @@ export const make = Effect.gen(function* () {
         catch: (cause) => new ElectronWindowCreateError({ options: diagnosticOptions, cause }),
       });
     }),
+    appRenderers: Effect.succeed(appRenderers),
     main: liveMain,
     currentMainOrFirst,
     focusedMainOrFirst,

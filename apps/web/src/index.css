@@ -1944,6 +1944,11 @@ code {
   --pele-critical: var(--destructive);
 }
 
+html.quick-ask-window,
+html.quick-ask-window body {
+  background: transparent !important;
+}
+
 /* Window drag region (frameless titlebar) */
 .drag-region {
   -webkit-app-region: drag;

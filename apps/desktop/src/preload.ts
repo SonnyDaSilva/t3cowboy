@@ -313,6 +313,19 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.SNAP_SHOT_EVENT_CHANNEL, wrappedListener);
     };
   },
+  hideQuickAsk: () => ipcRenderer.invoke(IpcChannels.HIDE_QUICK_ASK_CHANNEL, undefined),
+  setQuickAskHeight: (height) =>
+    ipcRenderer.invoke(IpcChannels.SET_QUICK_ASK_HEIGHT_CHANNEL, height),
+  onQuickAskEvent: (listener) => {
+    const wrappedListener = (_event: Electron.IpcRendererEvent, event: unknown) => {
+      if (event === "shown" || event === "new" || event === "history") listener(event);
+    };
+
+    ipcRenderer.on(IpcChannels.QUICK_ASK_EVENT_CHANNEL, wrappedListener);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.QUICK_ASK_EVENT_CHANNEL, wrappedListener);
+    };
+  },
   onQuitShortcut: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, hint: unknown) => {
       if (typeof hint !== "object" || hint === null || !("state" in hint)) return;
@@ -360,6 +373,22 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     install: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_INSTALL_CHANNEL),
     uninstall: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_UNINSTALL_CHANNEL),
     addToPath: () => ipcRenderer.invoke(IpcChannels.CLI_COMMAND_ADD_TO_PATH_CHANNEL),
+  },
+  forkUpdate: {
+    getState: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_GET_STATE_CHANNEL),
+    build: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_BUILD_CHANNEL),
+    install: () => ipcRenderer.invoke(IpcChannels.FORK_UPDATE_INSTALL_CHANNEL),
+    onState: (listener) => {
+      const wrappedListener = (_event: Electron.IpcRendererEvent, state: unknown) => {
+        if (typeof state !== "object" || state === null) return;
+        listener(state as Parameters<typeof listener>[0]);
+      };
+
+      ipcRenderer.on(IpcChannels.FORK_UPDATE_STATE_CHANNEL, wrappedListener);
+      return () => {
+        ipcRenderer.removeListener(IpcChannels.FORK_UPDATE_STATE_CHANNEL, wrappedListener);
+      };
+    },
   },
   onUpdateState: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, state: unknown) => {

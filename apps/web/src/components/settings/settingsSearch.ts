@@ -512,7 +512,16 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "navigation-entries",
     title: msg("Navigation entries"),
     to: "/settings/general",
-    searchTerms: [msg("hide show sidebar tabs pull requests issues usage")],
+    searchTerms: [
+      msg("hide show sidebar tabs pull requests issues usage"),
+      msg("git graph worktrees"),
+    ],
+  },
+  {
+    id: "vercel-deployments",
+    title: msg("Vercel deployments"),
+    to: "/settings/general",
+    searchTerms: [msg("vercel deploy build status sidebar access token")],
   },
   {
     id: "project-order",
@@ -1015,6 +1024,13 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Quit shortcut"),
     to: "/settings/general",
     searchTerms: [msg("confirmation desktop app exit direct hold double click press twice")],
+    desktopOnly: true,
+  },
+  {
+    id: "quick-ask",
+    title: msg("Quick ask"),
+    to: "/settings/general",
+    searchTerms: [msg("floating window global shortcut option alt space question popup overlay")],
     desktopOnly: true,
   },
   {

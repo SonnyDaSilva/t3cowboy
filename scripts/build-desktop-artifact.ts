@@ -63,7 +63,8 @@ import { Command, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 const LINUX_ICON_SIZES = [16, 22, 24, 32, 48, 64, 128, 256, 512] as const;
-const DESKTOP_APP_ID = "com.t3tools.t3code";
+// Fork identity: installs beside the official app instead of replacing it.
+const DESKTOP_APP_ID = "com.t3cowboy.desktop";
 const APPLE_TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/u;
 
 const BuildPlatform = Schema.Literals(["mac", "linux", "win"]);
@@ -2493,6 +2494,19 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input: 
 }) {
   if (input.platform !== "mac") return;
   const path = yield* Path.Path;
+  const output = path.join(input.stageResourcesDir, "apple-speech", "t3-apple-speech");
+  // Lets a Mac without Xcode 26 package with a helper built elsewhere.
+  if (
+    yield* Config.Boolean("T3CODE_DESKTOP_REUSE_APPLE_SPEECH").pipe(Config.withDefault(false))
+  ) {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(path.dirname(output), { recursive: true });
+    yield* fs.copyFile(
+      path.join(input.repoRoot, "native/apple-speech/build", input.arch, "t3-apple-speech"),
+      output,
+    );
+    return;
+  }
   yield* runCommand(
     ChildProcess.make(
       "node",
@@ -2501,7 +2515,7 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input: 
         "--arch",
         input.arch,
         "--output",
-        path.join(input.stageResourcesDir, "apple-speech", "t3-apple-speech"),
+        output,
       ],
       { cwd: input.repoRoot },
     ),
@@ -2929,11 +2943,8 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           },
         ],
       },
+      // The fork leaves t3code:// links to the official app.
       protocols: [
-        {
-          name: "T3 Code",
-          schemes: ["t3code", "t3code-dev"],
-        },
         {
           name: "Web site URL",
           schemes: ["http", "https"],

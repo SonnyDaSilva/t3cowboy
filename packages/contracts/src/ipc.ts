@@ -234,6 +234,10 @@ export const DesktopSnapShotEvent = Schema.Union([
 ]);
 export type DesktopSnapShotEvent = typeof DesktopSnapShotEvent.Type;
 
+/** `shown` each time the window appears; the others are its shortcuts, caught before the menu. */
+export const DesktopQuickAskEvent = Schema.Literals(["shown", "new", "history"]);
+export type DesktopQuickAskEvent = typeof DesktopQuickAskEvent.Type;
+
 export const DesktopPendingSnapShot = Schema.Struct({
   id: DesktopSnapShotId,
   name: Schema.String,
@@ -357,6 +361,20 @@ export const DesktopCliCommandStateSchema = Schema.Struct({
   launcherPath: Schema.NullOr(Schema.String),
 });
 export type DesktopCliCommandState = typeof DesktopCliCommandStateSchema.Type;
+
+/** The fork's own updater: it builds the fork's main branch on this machine and swaps the app. */
+export const DesktopForkUpdateStateSchema = Schema.Struct({
+  /** False when this build cannot replace itself, such as a development or non-macOS build. */
+  supported: Schema.Boolean,
+  /** The commit the running app was built from. */
+  commit: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["idle", "building", "ready", "failed"]),
+  step: Schema.NullOr(Schema.Literals(["fetch", "install", "build"])),
+  /** The commit of the build that is waiting to be installed. */
+  builtCommit: Schema.NullOr(Schema.String),
+  message: Schema.NullOr(Schema.String),
+});
+export type DesktopForkUpdateState = typeof DesktopForkUpdateStateSchema.Type;
 
 export interface DesktopUpdateActionResult {
   accepted: boolean;
@@ -1233,6 +1251,10 @@ export interface DesktopBridge {
   pasteAsText: () => Promise<void>;
   onMenuAction: (listener: (action: string) => void) => () => void;
   onSnapShotEvent: (listener: (event: DesktopSnapShotEvent) => void) => () => void;
+  hideQuickAsk: () => Promise<void>;
+  /** The quick ask window grows from its pill to the conversation and back. */
+  setQuickAskHeight: (height: number) => Promise<void>;
+  onQuickAskEvent: (listener: (event: DesktopQuickAskEvent) => void) => () => void;
   onQuitShortcut: (listener: (event: QuitShortcutHintEvent) => void) => () => void;
   getWindowFullscreenState: () => boolean;
   onWindowFullscreenStateChange: (listener: (fullscreen: boolean) => void) => () => void;
@@ -1253,6 +1275,13 @@ export interface DesktopBridge {
     install: () => Promise<DesktopCliCommandState>;
     uninstall: () => Promise<DesktopCliCommandState>;
     addToPath: () => Promise<DesktopCliCommandState>;
+  };
+  forkUpdate: {
+    getState: () => Promise<DesktopForkUpdateState>;
+    build: () => Promise<DesktopForkUpdateState>;
+    /** Quits the app; a helper swaps in the built app and opens it. */
+    install: () => Promise<DesktopForkUpdateState>;
+    onState: (listener: (state: DesktopForkUpdateState) => void) => () => void;
   };
   webLinks: {
     setReady: (ready: boolean) => Promise<void>;

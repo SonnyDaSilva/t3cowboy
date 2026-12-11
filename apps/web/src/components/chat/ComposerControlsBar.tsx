@@ -18,6 +18,7 @@ import {
   type ProviderInstanceId,
   type RuntimeMode,
   type ServerProvider,
+  type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { cn } from "~/lib/utils";
@@ -31,6 +32,7 @@ import {
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
+import { ComposerUsageGauge } from "./ComposerUsageGauge";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
@@ -50,6 +52,8 @@ export function ComposerControlsBar(props: {
   selectedInstanceId: ProviderInstanceId;
   selectedModel: string;
   selectedProviderModels: ServerProvider["models"];
+  providerStatuses: readonly ServerProvider[];
+  usageLimitSources: UsageLimitSourceSnapshots;
   composerModelOptions: ReturnType<typeof useComposerProviderModel>["composerModelOptions"];
   reportedModelSelection: ChatComposerProps["reportedModelSelection"];
   promptUltrathink: PromptUltrathink;
@@ -265,6 +269,14 @@ export function ComposerControlsBar(props: {
     </ComposerControl>
   ) : (
     <>
+      <ComposerUsageGauge
+        providerInstanceId={selectedInstanceId}
+        model={selectedModel}
+        providers={props.providerStatuses}
+        sources={props.usageLimitSources}
+        size={controlSize}
+        hidden={composerControlsHidden}
+      />
       {composerModelPicker}
 
       <>
