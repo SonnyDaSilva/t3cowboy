@@ -2496,9 +2496,7 @@ export const stageAppleSpeech = Effect.fn("stageAppleSpeech")(function* (input: 
   const path = yield* Path.Path;
   const output = path.join(input.stageResourcesDir, "apple-speech", "t3-apple-speech");
   // Lets a Mac without Xcode 26 package with a helper built elsewhere.
-  if (
-    yield* Config.Boolean("T3CODE_DESKTOP_REUSE_APPLE_SPEECH").pipe(Config.withDefault(false))
-  ) {
+  if (yield* Config.Boolean("T3CODE_DESKTOP_REUSE_APPLE_SPEECH").pipe(Config.withDefault(false))) {
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(path.dirname(output), { recursive: true });
     yield* fs.copyFile(

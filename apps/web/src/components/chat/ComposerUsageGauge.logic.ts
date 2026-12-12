@@ -39,7 +39,7 @@ function limitsModel(window: GaugeWindow, model: string | null): boolean {
  * Shared allowances fill the inner ring, session then weekly first. A model's own pool takes the
  * outer arc: the selected model's when it has one, so the glyph keeps its shape across models.
  */
-export function assignUsageGaugeSlots(
+function assignUsageGaugeSlots(
   windows: readonly GaugeWindow[],
   model: string | null,
 ): ReadonlyMap<string, UsageGaugeSlot> {
