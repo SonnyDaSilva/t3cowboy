@@ -27,6 +27,7 @@ it.effect("answers only the main window's top frame", () =>
               main: Effect.succeedSome({
                 webContents: { id: 1, mainFrame },
               } as unknown as Electron.BrowserWindow),
+              appRenderers: Effect.succeed(new Map()),
             }),
           ),
         ),

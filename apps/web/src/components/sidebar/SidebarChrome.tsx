@@ -41,9 +41,12 @@ import { SidebarThreadUndoNotice } from "./SidebarThreadUndoNotice";
 import { SidebarHostPressureWarning } from "./SidebarHostPressureWarning";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUpdatePill";
+import { useSidebarForkUpdateItem, useSidebarUpstreamSyncItem } from "./SidebarForkStatus";
+import { SidebarVercelPills, useSidebarVercelIndicator } from "./SidebarVercelStatus";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { GitGraphMenuItem } from "../gitGraph/GitGraphPopover";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -189,7 +192,10 @@ function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
 function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-baseline gap-1 text-sm font-medium tracking-tight">
-      <T3Wordmark aria-label="T3" className="h-[1cap] w-auto shrink-0" />
+      <span className="relative inline-flex shrink-0">
+        <T3Wordmark aria-label="T3" className="h-[1cap] w-auto" />
+        <CowboyHat className="absolute -top-[0.5em] -left-[0.25em] w-[1.1em] -rotate-[18deg]" />
+      </span>
       <span
         className={cn(
           "truncate [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1",
@@ -197,9 +203,18 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
         )}
       >
         {/* oxlint-disable-next-line t3code/no-untranslated-copy -- product wordmark */}
-        {"Code"}
+        {"Cowboy"}
       </span>
     </span>
+  );
+}
+
+function CowboyHat({ className }: { className?: string }) {
+  return (
+    <svg aria-hidden className={className} fill="currentColor" viewBox="-36 -26 72 33">
+      <path d="M-15.5 -1 Q-17.5 -21 -7.5 -24.5 Q-3 -25.5 0 -20.5 Q3 -25.5 7.5 -24.5 Q17.5 -21 15.5 -1 Z" />
+      <path d="M-34 -10 Q-36.5 -2 -28 1.4 Q-13 6.2 0 6.2 Q13 6.2 28 1.4 Q36.5 -2 34 -10 Q30 -3.4 17 -3.2 Q0 -1.2 -17 -3.2 Q-30 -3.4 -34 -10 Z" />
+    </svg>
   );
 }
 
@@ -237,6 +252,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
+  const vercel = useSidebarVercelIndicator();
+  const forkUpdate = useSidebarForkUpdateItem();
+  const upstreamSync = useSidebarUpstreamSyncItem();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -309,6 +327,12 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleUsageClick}
             />
           ) : null}
+          {vercel ? (
+            <SidebarUtilityItem icon={vercel.icon} label={vercel.label} onClick={vercel.onClick} />
+          ) : null}
+          {!hiddenEntries.includes("gitGraph") ? <GitGraphMenuItem /> : null}
+          {upstreamSync ? <SidebarUtilityItem {...upstreamSync} /> : null}
+          {forkUpdate ? <SidebarUtilityItem {...forkUpdate} /> : null}
         </>
       )}
       <SidebarThreadUndoNotice />
@@ -324,6 +348,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
         <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
+        <SidebarVercelPills />
         <SidebarUpdateArchitectureWarning />
       </div>
       <SidebarUtilityMenu />

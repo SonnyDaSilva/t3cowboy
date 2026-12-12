@@ -136,6 +136,10 @@
       "types": "./src/shell.ts",
       "import": "./src/shell.ts"
     },
+    "./fork": {
+      "types": "./src/fork.ts",
+      "import": "./src/fork.ts"
+    },
     "./appImageRuntimeEnv": {
       "types": "./src/appImageRuntimeEnv.ts",
       "import": "./src/appImageRuntimeEnv.ts"

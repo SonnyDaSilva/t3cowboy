@@ -229,6 +229,7 @@ import type {
   ComposerContextRecord,
   OrchestrationV2Run,
   ThreadPullRequestLink,
+  UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import { threadContextAttachment } from "~/lib/threadContextAttachment";
 import {
@@ -489,6 +490,7 @@ export interface ChatComposerProps {
 
   lockedProvider: ProviderDriverKind | null;
   providerStatuses: ServerProvider[];
+  usageLimitSources: UsageLimitSourceSnapshots;
   providerCatalogKnown: boolean;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
@@ -660,6 +662,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     runtimeMode,
     lockedProvider,
     providerStatuses,
+    usageLimitSources,
     providerCatalogKnown,
     activeProjectDefaultModelSelection,
     activeThreadModelSelection,
@@ -2929,6 +2932,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         selectedInstanceId={selectedInstanceId}
         selectedModel={selectedModel}
         selectedProviderModels={selectedProviderModels}
+        providerStatuses={providerStatuses}
+        usageLimitSources={usageLimitSources}
         composerModelOptions={composerModelOptions}
         reportedModelSelection={reportedModelSelection}
         promptUltrathink={promptUltrathink}

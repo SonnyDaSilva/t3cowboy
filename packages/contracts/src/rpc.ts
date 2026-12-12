@@ -440,6 +440,12 @@ import {
 } from "./providerUsageLimits.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
+  VercelDeploymentsSnapshot,
+  VercelError,
+  VercelListProjectsInput,
+  VercelProjectList,
+} from "./vercel.ts";
+import {
   StorageCleanupReport,
   DatabaseReclaimError,
   DatabaseStorageStatus,
@@ -783,6 +789,8 @@ export const WS_METHODS = {
   subscribeHtmlPreviewTheme: "subscribeHtmlPreviewTheme",
   subscribeDiscoveredLocalServers: "subscribeDiscoveredLocalServers",
   subscribeDeviceState: "subscribeDeviceState",
+  vercelListProjects: "vercel.listProjects",
+  subscribeVercelDeployments: "subscribeVercelDeployments",
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
@@ -2298,6 +2306,19 @@ const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   stream: true,
 });
 
+const WsVercelListProjectsRpc = Rpc.make(WS_METHODS.vercelListProjects, {
+  payload: VercelListProjectsInput,
+  success: VercelProjectList,
+  error: Schema.Union([VercelError, EnvironmentAuthorizationError]),
+});
+
+const WsSubscribeVercelDeploymentsRpc = Rpc.make(WS_METHODS.subscribeVercelDeployments, {
+  payload: Schema.Struct({}),
+  success: VercelDeploymentsSnapshot,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
 const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
   payload: OrchestrationV2RpcSchemas.dispatchCommand.input,
   success: OrchestrationV2RpcSchemas.dispatchCommand.output,
@@ -2924,6 +2945,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeHtmlPreviewThemeRpc,
   WsPreviewStopLocalServerRpc,
   WsSubscribeDiscoveredLocalServersRpc,
+  WsVercelListProjectsRpc,
+  WsSubscribeVercelDeploymentsRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,
   WsDeviceTestHostRpc,

@@ -3,6 +3,7 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
+import { VercelSettingsRow } from "./VercelSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
@@ -661,6 +662,9 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Delete confirmation`]
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt`Quit shortcut`] : []),
+    ...(settings.quickAskEnabled !== DEFAULT_UNIFIED_SETTINGS.quickAskEnabled
+      ? [gt`Quick ask`]
+      : []),
     ...(isTextGenerationModelDirty ? [gt`Text generation model`] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt`Thread title instructions`]
@@ -777,6 +781,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
+      quickAskEnabled: DEFAULT_UNIFIED_SETTINGS.quickAskEnabled,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
@@ -903,6 +908,7 @@ export function GeneralSettingsPanel() {
 
       <SettingsSection id="sidebar" title={gt`Sidebar`}>
         <SidebarNavigationSettings />
+        <VercelSettingsRow />
         <SettingsRow
           {...setting("project-grouping")}
           description={<T>Combine matching repositories across environments.</T>}
@@ -1154,6 +1160,29 @@ export function GeneralSettingsPanel() {
                   ))}
                 </SelectPopup>
               </Select>
+            }
+          />
+        ) : null}
+        {isElectron ? (
+          <SettingsRow
+            {...setting("quick-ask")}
+            description={gt`Opens a floating window over any app for questions that stay out of your thread list. Press ${{ shortcut: isMacPlatform(navigator.platform) ? "⌥Space" : "Alt+Space" }} to show or hide it.`}
+            resetAction={
+              settings.quickAskEnabled !== DEFAULT_UNIFIED_SETTINGS.quickAskEnabled ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset quick ask to default`}
+                  onClick={() =>
+                    updateSettings({ quickAskEnabled: DEFAULT_UNIFIED_SETTINGS.quickAskEnabled })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.quickAskEnabled}
+                onCheckedChange={(checked) => updateSettings({ quickAskEnabled: Boolean(checked) })}
+                aria-label={gt`Quick ask`}
+              />
             }
           />
         ) : null}
