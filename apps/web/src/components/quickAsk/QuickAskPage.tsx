@@ -14,7 +14,7 @@ import type {
   UploadChatAttachment,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   ArrowUpIcon,
   HistoryIcon,
@@ -28,14 +28,13 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
-import { m } from "../../i18n/messages";
 import { readFileAsDataUrl } from "../../lib/imageCompression";
 import { observeResize } from "../../lib/observeResize";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { cn, newMessageId, newThreadId } from "../../lib/utils";
 import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import { useQuietThreadShell, useThreadShells } from "../../state/entities";
+import { useQuietThreadShell, useQuietThreadShells } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentShellHasSnapshot } from "../../state/shell";
@@ -261,6 +260,7 @@ function QuickAskPill({
   readonly onStarted: (threadId: ThreadId) => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { openScratchProject } = useScratchProject();
   const settings = useEnvironmentSettings(environmentId);
   const providers =
@@ -527,7 +527,7 @@ function QuickAskHistory({
   const [query, setQuery] = useState("");
   const deleteThread = useAtomCommand(threadEnvironment.delete);
   const needle = query.trim().toLowerCase();
-  const asks = useThreadShells()
+  const asks = useQuietThreadShells()
     .filter(
       (shell) =>
         shell.environmentId === environmentId &&

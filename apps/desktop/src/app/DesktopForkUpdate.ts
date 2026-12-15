@@ -2,7 +2,7 @@
  * DesktopForkUpdate - updates a fork build from its own repository. A fork has no signed releases
  * for the system updater, so it builds its branch here and a helper swaps the app after it quits.
  */
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- The install helper must outlive this process, and Effect's spawner stops a child with its scope.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The install helper must outlive this process, and Effect's spawner stops a child with its scope.
 import * as NodeChildProcess from "node:child_process";
 
 import type { DesktopForkUpdateState } from "@t3tools/contracts";
