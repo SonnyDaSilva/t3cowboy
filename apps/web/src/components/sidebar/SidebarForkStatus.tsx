@@ -12,12 +12,11 @@ import {
   UPSTREAM_REPOSITORY,
 } from "@t3tools/shared/fork";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { ArrowDownToLineIcon, GitForkIcon, RotateCwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { APP_BASE_NAME } from "~/branding";
-import { m } from "~/i18n/messages";
 import { cn, newMessageId, newThreadId } from "~/lib/utils";
 import { ensureLocalApi } from "~/localApi";
 import { providerInstanceEntriesFor } from "~/providerInstances";
@@ -152,6 +151,7 @@ Finish with a short summary: how many upstream commits came in, which conflicts 
  */
 export function useSidebarUpstreamSyncItem(): SidebarForkItem | null {
   const gt = useGT();
+  const m = useMessages();
   const navigate = useNavigate();
   const environmentId = usePrimaryEnvironmentId();
   const project = useProjects().find(

@@ -77,7 +77,7 @@ function UsageGaugeGlyph({
         const { d, width } = arcs[slot];
         const dim = focus !== undefined && focus !== slot;
         const used = 100 - left;
-        const tone = limitTone(left);
+        const tone = limitTone(left, false);
         return (
           <g key={slot} strokeWidth={width}>
             <path d={d} strokeOpacity={0.18} />
@@ -165,7 +165,7 @@ export function ComposerUsageGauge({
             <div className="truncate px-2 pt-1 pb-1.5 text-muted-foreground">{heading}</div>
           ) : null}
           {gauge.rows.map((row) => {
-            const tone = limitTone(row.left);
+            const tone = limitTone(row.left, false);
             const resets = row.resetWindow ? formatResetsIn(row.resetWindow, now, m) : null;
             return (
               <div
