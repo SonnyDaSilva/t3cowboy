@@ -31,7 +31,7 @@ function arcPath(cx: number, radius: number, from: number, to: number, sweep: 0 
   return `M${point(from)}A${radius} ${radius} 0 ${large} ${sweep} ${point(to)}`;
 }
 
-// Every arc starts at the bottom, so an allowance drains from the top as it is spent.
+// Every arc starts at the bottom, so an allowance fills upward as it is spent.
 function gaugeArcs(cx: number): Record<UsageGaugeSlot, { d: string; width: number }> {
   return {
     left: { d: arcPath(cx, 6, 202, 338, 1), width: 2.6 },
@@ -49,8 +49,8 @@ const SLOTS = ["left", "right", "ring", "outer"] as const;
 type GaugeValues = Partial<Record<UsageGaugeSlot, number>>;
 
 /**
- * Percent left per slot. With `focus`, only that slot is filled and the rest show their track:
- * the legend form. A null focus dims every slot.
+ * Percent left per slot; each arc fills with the share used. With `focus`, only that slot is
+ * filled and the rest show their track: the legend form. A null focus dims every slot.
  */
 function UsageGaugeGlyph({
   values,
@@ -76,21 +76,17 @@ function UsageGaugeGlyph({
         if (left === undefined) return null;
         const { d, width } = arcs[slot];
         const dim = focus !== undefined && focus !== slot;
-        const spent = left <= 0 && !dim;
+        const used = 100 - left;
         const tone = limitTone(left);
         return (
           <g key={slot} strokeWidth={width}>
-            <path
-              d={d}
-              strokeOpacity={spent ? 0.65 : 0.18}
-              className={spent ? "text-error" : undefined}
-            />
-            {dim || left <= 0 ? null : (
+            <path d={d} strokeOpacity={0.18} />
+            {dim || used <= 0 ? null : (
               <path
                 d={d}
                 pathLength={100}
                 // A sliver shorter than the round caps would vanish.
-                strokeDasharray={`${Math.max(left, 3)} 200`}
+                strokeDasharray={`${Math.max(used, 3)} 200`}
                 className={
                   tone === "error" ? "text-error" : tone === "warning" ? "text-warning" : undefined
                 }
@@ -195,7 +191,7 @@ export function ComposerUsageGauge({
                         : "text-foreground/80",
                   )}
                 >
-                  {gt`${{ left: row.left }}% left`}
+                  {gt`${{ used: 100 - row.left }}% used`}
                 </span>
               </div>
             );
