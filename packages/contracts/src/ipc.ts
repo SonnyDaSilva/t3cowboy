@@ -240,6 +240,21 @@ export type DesktopSnapShotEvent = typeof DesktopSnapShotEvent.Type;
 export const DesktopQuickAskEvent = Schema.Literals(["shown", "new", "history"]);
 export type DesktopQuickAskEvent = typeof DesktopQuickAskEvent.Type;
 
+/** The pill fits its content; the conversation keeps the size it was last dragged to. */
+export const DesktopQuickAskLayout = Schema.Union([
+  Schema.Struct({ mode: Schema.Literal("pill"), height: Schema.Finite }),
+  Schema.Struct({ mode: Schema.Literal("expanded") }),
+]);
+export type DesktopQuickAskLayout = typeof DesktopQuickAskLayout.Type;
+
+export const DesktopQuickAskBounds = Schema.Struct({
+  x: Schema.Finite,
+  y: Schema.Finite,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+export type DesktopQuickAskBounds = typeof DesktopQuickAskBounds.Type;
+
 export const DesktopPendingSnapShot = Schema.Struct({
   id: DesktopSnapShotId,
   name: Schema.String,
@@ -1275,7 +1290,9 @@ export interface DesktopBridge {
   onSnapShotEvent: (listener: (event: DesktopSnapShotEvent) => void) => () => void;
   hideQuickAsk: () => Promise<void>;
   /** The quick ask window grows from its pill to the conversation and back. */
-  setQuickAskHeight: (height: number) => Promise<void>;
+  setQuickAskLayout: (layout: DesktopQuickAskLayout) => Promise<void>;
+  /** Follows an edge being dragged. The pill only changes width. */
+  resizeQuickAsk: (bounds: DesktopQuickAskBounds) => Promise<void>;
   onQuickAskEvent: (listener: (event: DesktopQuickAskEvent) => void) => () => void;
   onQuitShortcut: (listener: (event: QuitShortcutHintEvent) => void) => () => void;
   getWindowFullscreenState: () => boolean;

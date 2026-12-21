@@ -10,7 +10,7 @@ import {
 import * as DesktopIpc from "./DesktopIpc.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
-import { hideQuickAsk, setQuickAskHeight } from "./methods/quickAsk.ts";
+import { hideQuickAsk, resizeQuickAsk, setQuickAskLayout } from "./methods/quickAsk.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
 import {
   getHostEnvironmentId,
@@ -136,7 +136,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(setClientSettings);
   yield* ipc.handle(getConnectionCatalog);
   yield* ipc.handle(hideQuickAsk);
-  yield* ipc.handle(setQuickAskHeight);
+  yield* ipc.handle(setQuickAskLayout);
+  yield* ipc.handle(resizeQuickAsk);
   yield* ipc.handle(getSnapShotState);
   yield* ipc.handle(setupSnapShot);
   yield* ipc.handle(previewSnapShotConfig);

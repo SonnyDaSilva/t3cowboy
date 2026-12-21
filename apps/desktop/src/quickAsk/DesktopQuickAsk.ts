@@ -1,4 +1,9 @@
-import type { ClientSettings, DesktopQuickAskEvent } from "@t3tools/contracts";
+import type {
+  ClientSettings,
+  DesktopQuickAskBounds,
+  DesktopQuickAskEvent,
+  DesktopQuickAskLayout,
+} from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,6 +24,8 @@ const QUICK_ASK_ACCELERATOR = "Alt+Space";
 const QUICK_ASK_WIDTH = 720;
 const QUICK_ASK_INITIAL_HEIGHT = 96;
 const QUICK_ASK_MIN_HEIGHT = 64;
+const QUICK_ASK_MIN_WIDTH = 400;
+const QUICK_ASK_EXPANDED_HEIGHT = 640;
 /** How far down the screen the pill first appears, as a share of the work area. */
 const QUICK_ASK_INITIAL_TOP = 0.22;
 
@@ -28,7 +35,8 @@ export class DesktopQuickAsk extends Context.Service<
     readonly initialize: Effect.Effect<void>;
     readonly configure: (settings: ClientSettings) => Effect.Effect<void>;
     readonly hide: Effect.Effect<void>;
-    readonly setHeight: (height: number) => Effect.Effect<void>;
+    readonly setLayout: (layout: DesktopQuickAskLayout) => Effect.Effect<void>;
+    readonly resize: (bounds: DesktopQuickAskBounds) => Effect.Effect<void>;
   }
 >()("@t3tools/desktop/quickAsk/DesktopQuickAsk") {}
 
@@ -42,6 +50,9 @@ const make = Effect.gen(function* () {
 
   let window: Electron.BrowserWindow | null = null;
   let registered = false;
+  let expanded = false;
+  /** The conversation's height, kept from the last time it was dragged. */
+  let expandedHeight = QUICK_ASK_EXPANDED_HEIGHT;
 
   const liveWindow = () => (window !== null && !window.isDestroyed() ? window : null);
 
@@ -115,6 +126,7 @@ const make = Effect.gen(function* () {
       else return;
       event.preventDefault();
     });
+    expanded = false;
     created.once("closed", () => {
       if (window === created) window = null;
     });
@@ -157,6 +169,17 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /** Sets the height keeping the top edge, or the bottom edge, where it is, as long as it fits. */
+  const setHeight = (target: Electron.BrowserWindow, height: number, keep: "top" | "bottom") => {
+    const bounds = target.getBounds();
+    const { workArea } = Electron.screen.getDisplayMatching(bounds);
+    const next = Math.round(Math.min(Math.max(height, QUICK_ASK_MIN_HEIGHT), workArea.height));
+    const wanted = keep === "top" ? bounds.y : bounds.y + bounds.height - next;
+    const y = Math.max(workArea.y, Math.min(wanted, workArea.y + workArea.height - next));
+    if (next === bounds.height && y === bounds.y) return;
+    target.setBounds({ ...bounds, y, height: next });
+  };
+
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       if (registered) Electron.globalShortcut.unregister(QUICK_ASK_ACCELERATOR);
@@ -172,17 +195,41 @@ const make = Effect.gen(function* () {
     ),
     configure,
     hide: Effect.sync(() => liveWindow()?.hide()),
-    setHeight: Effect.fn("desktop.quickAsk.setHeight")(function* (height) {
-      yield* Effect.annotateCurrentSpan({ height });
+    setLayout: Effect.fn("desktop.quickAsk.setLayout")(function* (layout) {
+      yield* Effect.annotateCurrentSpan({ mode: layout.mode });
       const target = liveWindow();
       if (target === null) return;
-      const bounds = target.getBounds();
-      const { workArea } = Electron.screen.getDisplayMatching(bounds);
-      const next = Math.round(Math.min(Math.max(height, QUICK_ASK_MIN_HEIGHT), workArea.height));
-      if (next === bounds.height) return;
-      // Keeps a tall conversation on screen when the pill sat low.
-      const y = Math.max(workArea.y, Math.min(bounds.y, workArea.y + workArea.height - next));
-      target.setBounds({ ...bounds, y, height: next });
+      // Between pill and conversation the bottom edge stays put, so the conversation's composer
+      // opens where the pill was and folds back into it.
+      if (layout.mode === "expanded") {
+        if (expanded) return;
+        expanded = true;
+        setHeight(target, expandedHeight, "bottom");
+        return;
+      }
+      const collapsing = expanded;
+      if (collapsing) expandedHeight = target.getBounds().height;
+      expanded = false;
+      setHeight(target, layout.height, collapsing ? "bottom" : "top");
+    }),
+    resize: Effect.fn("desktop.quickAsk.resize")(function* (bounds) {
+      yield* Effect.annotateCurrentSpan({ width: bounds.width, height: bounds.height });
+      const target = liveWindow();
+      if (target === null) return;
+      const current = target.getBounds();
+      const { workArea } = Electron.screen.getDisplayMatching(current);
+      const width = Math.round(
+        Math.min(Math.max(bounds.width, QUICK_ASK_MIN_WIDTH), workArea.width),
+      );
+      const height = expanded
+        ? Math.round(Math.min(Math.max(bounds.height, QUICK_ASK_MIN_HEIGHT), workArea.height))
+        : current.height;
+      target.setBounds({
+        x: Math.round(bounds.x),
+        y: expanded ? Math.round(bounds.y) : current.y,
+        width,
+        height,
+      });
     }),
   });
 });

@@ -332,8 +332,9 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     };
   },
   hideQuickAsk: () => ipcRenderer.invoke(IpcChannels.HIDE_QUICK_ASK_CHANNEL, undefined),
-  setQuickAskHeight: (height) =>
-    ipcRenderer.invoke(IpcChannels.SET_QUICK_ASK_HEIGHT_CHANNEL, height),
+  setQuickAskLayout: (layout) =>
+    ipcRenderer.invoke(IpcChannels.SET_QUICK_ASK_LAYOUT_CHANNEL, layout),
+  resizeQuickAsk: (bounds) => ipcRenderer.invoke(IpcChannels.RESIZE_QUICK_ASK_CHANNEL, bounds),
   onQuickAskEvent: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, event: unknown) => {
       if (event === "shown" || event === "new" || event === "history") listener(event);

@@ -1,3 +1,4 @@
+import { DesktopQuickAskBounds, DesktopQuickAskLayout } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -14,11 +15,20 @@ export const hideQuickAsk = makeIpcMethod({
   }),
 });
 
-export const setQuickAskHeight = makeIpcMethod({
-  channel: IpcChannels.SET_QUICK_ASK_HEIGHT_CHANNEL,
-  payload: Schema.Finite,
+export const setQuickAskLayout = makeIpcMethod({
+  channel: IpcChannels.SET_QUICK_ASK_LAYOUT_CHANNEL,
+  payload: DesktopQuickAskLayout,
   result: Schema.Void,
-  handler: Effect.fn("desktop.ipc.quickAsk.setHeight")(function* (height) {
-    yield* (yield* DesktopQuickAsk.DesktopQuickAsk).setHeight(height);
+  handler: Effect.fn("desktop.ipc.quickAsk.setLayout")(function* (layout) {
+    yield* (yield* DesktopQuickAsk.DesktopQuickAsk).setLayout(layout);
+  }),
+});
+
+export const resizeQuickAsk = makeIpcMethod({
+  channel: IpcChannels.RESIZE_QUICK_ASK_CHANNEL,
+  payload: DesktopQuickAskBounds,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.quickAsk.resize")(function* (bounds) {
+    yield* (yield* DesktopQuickAsk.DesktopQuickAsk).resize(bounds);
   }),
 });

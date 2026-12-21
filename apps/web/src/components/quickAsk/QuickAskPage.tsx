@@ -23,7 +23,13 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useScratchProject } from "../../hooks/useScratchProject";
@@ -50,9 +56,10 @@ import { Button } from "../ui/button";
 
 /** Transparent margin around the surface, where its shadow is drawn. */
 const WINDOW_MARGIN = 12;
-const EXPANDED_WINDOW_HEIGHT = 640;
 /** Room for the model list, which would otherwise be clipped by the pill-sized window. */
 const PICKER_WINDOW_HEIGHT = 480;
+const MIN_WINDOW_WIDTH = 400;
+const MIN_EXPANDED_WINDOW_HEIGHT = 320;
 
 interface StagedImage {
   readonly key: string;
@@ -64,24 +71,106 @@ function focusConversationComposer() {
 }
 
 /** Sizes the desktop window to the pill, or to the conversation once there is one. */
-function useQuickAskWindowHeight(
+function useQuickAskWindowLayout(
   surfaceRef: RefObject<HTMLDivElement | null>,
-  fixedHeight: number | null,
+  expanded: boolean,
+  pickerOpen: boolean,
 ) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- resizes the desktop window, which lives outside React, to fit the pill
   useEffect(() => {
     const bridge = window.desktopBridge;
     if (!bridge) return;
-    if (fixedHeight !== null) {
-      void bridge.setQuickAskHeight(fixedHeight);
+    if (expanded) {
+      void bridge.setQuickAskLayout({ mode: "expanded" });
+      return;
+    }
+    if (pickerOpen) {
+      void bridge.setQuickAskLayout({ mode: "pill", height: PICKER_WINDOW_HEIGHT });
       return;
     }
     const surface = surfaceRef.current;
     if (!surface) return;
-    const report = () => void bridge.setQuickAskHeight(surface.offsetHeight + WINDOW_MARGIN * 2);
+    const report = () =>
+      void bridge.setQuickAskLayout({
+        mode: "pill",
+        height: surface.offsetHeight + WINDOW_MARGIN * 2,
+      });
     report();
     return observeResize(surface, report);
-  }, [fixedHeight, surfaceRef]);
+  }, [expanded, pickerOpen, surfaceRef]);
+}
+
+type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+
+const RESIZE_HANDLE_CLASSES: Record<ResizeEdge, string> = {
+  n: "inset-x-4 top-0 h-3.5 cursor-ns-resize",
+  s: "inset-x-4 bottom-0 h-3.5 cursor-ns-resize",
+  e: "inset-y-4 right-0 w-3.5 cursor-ew-resize",
+  w: "inset-y-4 left-0 w-3.5 cursor-ew-resize",
+  ne: "top-0 right-0 size-4 cursor-nesw-resize",
+  nw: "top-0 left-0 size-4 cursor-nwse-resize",
+  se: "right-0 bottom-0 size-4 cursor-nwse-resize",
+  sw: "bottom-0 left-0 size-4 cursor-nesw-resize",
+};
+
+/** Drags the window's edges from the transparent margin around the surface. */
+function startWindowResize(event: ReactPointerEvent<HTMLDivElement>, edge: ResizeEdge) {
+  const bridge = window.desktopBridge;
+  if (!bridge || event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget;
+  handle.setPointerCapture(event.pointerId);
+  const start = {
+    pointerX: event.screenX,
+    pointerY: event.screenY,
+    x: window.screenX,
+    y: window.screenY,
+    width: window.outerWidth,
+    height: window.outerHeight,
+  };
+  let frame = 0;
+  let next = { x: start.x, y: start.y, width: start.width, height: start.height };
+  const onMove = (move: PointerEvent) => {
+    const dx = move.screenX - start.pointerX;
+    const dy = move.screenY - start.pointerY;
+    let { x, y, width, height } = start;
+    if (edge.includes("e")) width = Math.max(MIN_WINDOW_WIDTH, start.width + dx);
+    if (edge.includes("w")) {
+      width = Math.max(MIN_WINDOW_WIDTH, start.width - dx);
+      x = start.x + start.width - width;
+    }
+    if (edge.includes("s")) height = Math.max(MIN_EXPANDED_WINDOW_HEIGHT, start.height + dy);
+    if (edge.includes("n")) {
+      height = Math.max(MIN_EXPANDED_WINDOW_HEIGHT, start.height - dy);
+      y = start.y + start.height - height;
+    }
+    next = { x, y, width, height };
+    // One move per frame keeps the IPC traffic to what the screen can show.
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      void bridge.resizeQuickAsk(next);
+    });
+  };
+  const onEnd = () => {
+    handle.removeEventListener("pointermove", onMove);
+    handle.removeEventListener("lostpointercapture", onEnd);
+  };
+  handle.addEventListener("pointermove", onMove);
+  handle.addEventListener("lostpointercapture", onEnd);
+}
+
+function QuickAskResizeHandles({ expanded }: { readonly expanded: boolean }) {
+  const edges: ReadonlyArray<ResizeEdge> = expanded
+    ? ["n", "s", "e", "w", "ne", "nw", "se", "sw"]
+    : ["e", "w"];
+  return edges.map((edge) => (
+    <div
+      key={edge}
+      aria-hidden
+      className={cn("absolute z-10 [-webkit-app-region:no-drag]", RESIZE_HANDLE_CLASSES[edge])}
+      onPointerDown={(event) => startWindowResize(event, edge)}
+    />
+  ));
 }
 
 export function QuickAskPage() {
@@ -98,10 +187,7 @@ export function QuickAskPage() {
   const pillInputRef = useRef<HTMLTextAreaElement>(null);
   const expanded = historyOpen || threadId !== null;
   const inDesktopWindow = window.desktopBridge !== undefined;
-  useQuickAskWindowHeight(
-    surfaceRef,
-    expanded ? EXPANDED_WINDOW_HEIGHT : pickerOpen ? PICKER_WINDOW_HEIGHT : null,
-  );
+  useQuickAskWindowLayout(surfaceRef, expanded, pickerOpen);
 
   const startNew = () => {
     setHistoryOpen(false);
@@ -144,13 +230,14 @@ export function QuickAskPage() {
   return (
     <div
       className={cn(
-        "flex flex-col",
+        "relative flex flex-col",
         // A browser tab has no window to size, so the page lays the same surface out itself.
         inDesktopWindow ? "h-dvh" : "mx-auto mt-[10vh] w-full max-w-[720px]",
         !inDesktopWindow && expanded && "h-[640px]",
       )}
       style={{ padding: WINDOW_MARGIN }}
     >
+      {inDesktopWindow ? <QuickAskResizeHandles expanded={expanded} /> : null}
       <div
         ref={surfaceRef}
         className={cn(
