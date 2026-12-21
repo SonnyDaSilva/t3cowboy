@@ -2,6 +2,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
+  T3_CHROME_BROWSER_PROFILE_ID,
   ThreadId,
   type ClientSettings,
   type DesktopPreviewBridge,
@@ -121,6 +122,11 @@ describe("ElectronBrowserHost", () => {
       sessions: [
         snapshot("tab_7", "2026-01-01T00:00:01.000Z"),
         snapshot("tab_8", "2026-01-01T00:00:02.000Z"),
+        // A T3 Chrome tab lives in its own Chrome window and never gets a webview.
+        {
+          ...snapshot("tab_9", "2026-01-01T00:00:02.000Z"),
+          profileId: T3_CHROME_BROWSER_PROFILE_ID,
+        },
       ],
       serverEpoch: "server-a",
       revision: 1,

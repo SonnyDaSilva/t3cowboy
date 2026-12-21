@@ -1,5 +1,7 @@
 import {
+  DEFAULT_BROWSER_PROFILE_ID,
   DEFAULT_CLIENT_SETTINGS,
+  T3_CHROME_BROWSER_PROFILE_ID,
   type PreviewSessionSnapshot,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
@@ -25,6 +27,7 @@ import {
   readThreadPreviewState,
   resetPreviewStateForTests,
 } from "~/previewStateStore";
+import * as entities from "~/state/entities";
 
 import { addBrowserSurface } from "./addBrowserSurface";
 import { openPreviewSession } from "./openPreviewSession";
@@ -148,6 +151,45 @@ describe("openPreviewSession", () => {
           url: input.url,
           viewport,
           profileId: "work",
+        },
+      });
+    },
+  );
+
+  it.each(["session", "link"] as const)(
+    "opens a T3 Chrome %s in the server browser, or in the Default profile without one",
+    async (entryPoint) => {
+      __setClientSettingsForTests({
+        ...DEFAULT_CLIENT_SETTINGS,
+        browserDefaultProfileId: T3_CHROME_BROWSER_PROFILE_ID,
+      });
+      // This desktop would load the environment's pages in its own webview.
+      vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue(undefined);
+      const serverBrowser = vi
+        .spyOn(entities, "readEnvironmentSupportsServerBrowser")
+        .mockReturnValue(true);
+      const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
+      const input = { openPreview, threadRef, url: "https://t3.chat/" };
+      const open = entryPoint === "session" ? openPreviewSession : openUrlInPreview;
+
+      await open(input);
+      expect(openPreview).toHaveBeenLastCalledWith({
+        environmentId: threadRef.environmentId,
+        input: expect.objectContaining({
+          profileId: T3_CHROME_BROWSER_PROFILE_ID,
+          runtime: "server",
+        }),
+      });
+
+      serverBrowser.mockReturnValue(false);
+      await open(input);
+      expect(openPreview).toHaveBeenLastCalledWith({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          url: input.url,
+          viewport: DEFAULT_CLIENT_SETTINGS.browserDefaultViewport,
+          profileId: DEFAULT_BROWSER_PROFILE_ID,
         },
       });
     },

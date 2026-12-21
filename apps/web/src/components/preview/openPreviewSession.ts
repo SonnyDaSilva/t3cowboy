@@ -15,7 +15,9 @@ import { AsyncResult } from "effect/reactivity";
 import { resolveBrowserDefaults } from "~/browser/browserDefaults";
 import { BrowserSettingsReadError, isBrowserSettingsReadError } from "~/browser/openFileInPreview";
 import { previewRuntimeFor } from "~/browser/previewRuntime";
+import { browserOpenTarget } from "~/browser/t3ChromeProfile";
 import { applyPreviewServerSnapshot, rememberPreviewUrl } from "~/previewStateStore";
+import { readEnvironmentSupportsServerBrowser } from "~/state/entities";
 
 interface OpenPreviewSessionInput<E> {
   openPreview: (input: {
@@ -41,14 +43,18 @@ export async function openPreviewSession<E>(
   if (isBrowserSettingsReadError(defaults)) {
     return AsyncResult.failure(Cause.fail(defaults));
   }
-  const runtime = input.runtime ?? previewRuntimeFor(input.threadRef.environmentId);
+  const { profileId, runtime } = browserOpenTarget({
+    profileId: input.profileId ?? defaults.profileId,
+    runtime: input.runtime ?? previewRuntimeFor(input.threadRef.environmentId),
+    serverBrowser: readEnvironmentSupportsServerBrowser(input.threadRef.environmentId),
+  });
   const result = await input.openPreview({
     environmentId: input.threadRef.environmentId,
     input: {
       threadId: input.threadRef.threadId,
       ...(input.url === undefined ? {} : { url: input.url }),
       viewport: input.viewport ?? defaults.viewport,
-      profileId: input.profileId ?? defaults.profileId,
+      profileId,
       ...(runtime === undefined || runtime === "desktop"
         ? {}
         : {

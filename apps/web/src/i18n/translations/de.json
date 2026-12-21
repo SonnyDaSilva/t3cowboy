@@ -13519,6 +13519,7 @@
   "86a2917f997a6e61": "Erlauben",
   "7293917d0331ceb3": "Berechtigungen konnten nicht geprüft werden. Wir versuchen es automatisch erneut.",
   "7bf72c5da65c0021": "Spracheingabe für Anmerkungen konnte nicht aktualisiert werden",
+  "7c7d40f4a45c383f": ["In ", ["browser"], " anzeigen"],
   "78c2fb198de6b9b1": "Navigation",
   "7a48cfcf7874524b": "Zurück",
   "be1e716fc1201e27": "Vorwärts",
@@ -17403,6 +17404,7 @@
   "8911e269f60273b8": "Browser werden gesucht…",
   "31188371d185c25a": "Keine unterstützten Browser gefunden",
   "c34451bfdacbb0a5": "Verbinde dich mit einer Umgebung, um Cookies zu importieren",
+  "4b5ba38b69546c6a": "Ein eigenes Chrome-Fenster, das deine Anmeldungen und Erweiterungen behält. Agenten können es auch nutzen.",
   "c7bc4b65e857c63e": "Cookies und Cache löschen",
   "78dd698804a59bd5": "Profil und Daten entfernen",
   "17167cfc58aefeb5": [

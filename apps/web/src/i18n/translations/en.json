@@ -13159,6 +13159,7 @@
   "86a2917f997a6e61": "Allow",
   "7293917d0331ceb3": "Could not check permissions. We'll try again automatically.",
   "7bf72c5da65c0021": "Could not update annotation voice input",
+  "7c7d40f4a45c383f": ["Show in ", ["browser"]],
   "78c2fb198de6b9b1": "Navigation",
   "7a48cfcf7874524b": "Back",
   "be1e716fc1201e27": "Forward",
@@ -17112,6 +17113,7 @@
   "8911e269f60273b8": "Looking for browsers…",
   "31188371d185c25a": "No supported browsers found",
   "c34451bfdacbb0a5": "Connect to an environment to import cookies",
+  "4b5ba38b69546c6a": "A separate Chrome window that keeps your sign-ins and extensions. Agents can use it too.",
   "c7bc4b65e857c63e": "Clear cookies and cache",
   "78dd698804a59bd5": "Remove profile and data",
   "17167cfc58aefeb5": [

@@ -13408,6 +13408,7 @@
   "86a2917f997a6e61": "Permitir",
   "7293917d0331ceb3": "Não foi possível verificar as permissões. Vamos tentar novamente automaticamente.",
   "7bf72c5da65c0021": "Não foi possível atualizar a entrada de voz da anotação",
+  "7c7d40f4a45c383f": ["Mostrar no ", ["browser"]],
   "78c2fb198de6b9b1": "Navegação",
   "7a48cfcf7874524b": "Voltar",
   "be1e716fc1201e27": "Avançar",
@@ -17351,6 +17352,7 @@
   "8911e269f60273b8": "Procurando navegadores…",
   "31188371d185c25a": "Nenhum navegador compatível encontrado",
   "c34451bfdacbb0a5": "Conecte-se a um ambiente para importar cookies",
+  "4b5ba38b69546c6a": "Uma janela separada do Chrome que mantém seus logins e extensões. Os agentes também podem usá-la.",
   "c7bc4b65e857c63e": "Limpar cookies e cache",
   "78dd698804a59bd5": "Remover perfil e dados",
   "17167cfc58aefeb5": [

@@ -13374,6 +13374,7 @@
   "86a2917f997a6e61": "Permitir",
   "7293917d0331ceb3": "No se pudieron comprobar los permisos. Lo volveremos a intentar automáticamente.",
   "7bf72c5da65c0021": "No se pudo actualizar la entrada de voz de la anotación",
+  "7c7d40f4a45c383f": ["Mostrar en ", ["browser"]],
   "78c2fb198de6b9b1": "Navegación",
   "7a48cfcf7874524b": "Atrás",
   "be1e716fc1201e27": "Adelante",
@@ -17307,6 +17308,7 @@
   "8911e269f60273b8": "Buscando navegadores…",
   "31188371d185c25a": "No se encontraron navegadores compatibles",
   "c34451bfdacbb0a5": "Conéctate a un entorno para importar cookies",
+  "4b5ba38b69546c6a": "Una ventana de Chrome independiente que conserva tus inicios de sesión y extensiones. Los agentes también pueden usarla.",
   "c7bc4b65e857c63e": "Borrar cookies y caché",
   "78dd698804a59bd5": "Quitar perfil y datos",
   "17167cfc58aefeb5": [

@@ -19,6 +19,7 @@ import {
 import { environmentServerConfigsAtom } from "~/state/server";
 
 import { tunnelsEnvironmentLoopback } from "./browserTargetResolver";
+import { isT3ChromeProfile } from "./t3ChromeProfile";
 
 /** Whether this desktop loads the environment's localhost itself: it is local, or its tunnel is on. */
 const desktopLoadsLoopbackAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -48,9 +49,10 @@ export function alternatePreviewRuntime(
   primaryEnvironmentId: EnvironmentId | null,
   serverBrowser: boolean,
   desktopLoadsLoopback: boolean,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime"> | null | undefined,
+  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "profileId"> | null | undefined,
 ): PreviewRuntime | null {
   if (!snapshot || !serverBrowser || !isPreviewSupportedInRuntime()) return null;
+  if (isT3ChromeProfile(snapshot.profileId)) return null;
   if (environmentId === primaryEnvironmentId) return null;
   if (snapshot.runtime === "server") return desktopLoadsLoopback ? "desktop" : null;
   return "server";
@@ -72,12 +74,13 @@ export function usePreviewAvailable(environmentId: EnvironmentId | null): boolea
 export function rendersServerTabNatively(
   environmentId: EnvironmentId,
   primaryEnvironmentId: EnvironmentId | null,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
+  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless" | "profileId"> | null | undefined,
 ): boolean {
   return (
     isElectron &&
     snapshot?.runtime === "server" &&
     !snapshot.headless &&
+    !isT3ChromeProfile(snapshot.profileId) &&
     primaryEnvironmentId !== null &&
     environmentId === primaryEnvironmentId
   );
@@ -85,7 +88,7 @@ export function rendersServerTabNatively(
 
 export function useRendersServerTabNatively(
   environmentId: EnvironmentId,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
+  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless" | "profileId"> | null | undefined,
 ): boolean {
   return rendersServerTabNatively(environmentId, useAtomValue(primaryEnvironmentIdAtom), snapshot);
 }

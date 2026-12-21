@@ -13310,6 +13310,7 @@
   "86a2917f997a6e61": "Tillåt",
   "7293917d0331ceb3": "Kunde inte kontrollera behörigheter. Vi försöker igen automatiskt.",
   "7bf72c5da65c0021": "Kunde inte uppdatera röstinmatning för anteckningar",
+  "7c7d40f4a45c383f": ["Visa i ", ["browser"]],
   "78c2fb198de6b9b1": "Navigering",
   "7a48cfcf7874524b": "Bakåt",
   "be1e716fc1201e27": "Framåt",
@@ -17223,6 +17224,7 @@
   "8911e269f60273b8": "Letar efter webbläsare…",
   "31188371d185c25a": "Inga webbläsare som stöds hittades",
   "c34451bfdacbb0a5": "Anslut till en miljö för att importera cookies",
+  "4b5ba38b69546c6a": "Ett separat Chrome-fönster som behåller dina inloggningar och tillägg. Agenter kan också använda det.",
   "c7bc4b65e857c63e": "Rensa cookies och cache",
   "78dd698804a59bd5": "Ta bort profil och data",
   "17167cfc58aefeb5": [

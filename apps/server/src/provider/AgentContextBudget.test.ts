@@ -209,6 +209,7 @@ const layerIdentityAndStores = Layer.mergeAll(
   ThreadSearch.layer,
   PreviewManager.layer,
   PreviewBrowser.layer,
+  PreviewBrowser.t3ChromeLayer,
   PreviewAutomationBroker.layer,
   DesktopBrowserChannel.layer,
   PreviewAgentActivity.layer,

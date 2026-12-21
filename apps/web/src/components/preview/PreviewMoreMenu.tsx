@@ -2,6 +2,7 @@ import type { DesktopPreviewColorScheme } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { Minus, MoreVertical, Plus as PlusIcon, RotateCcw } from "lucide-react";
 
+import { T3_CHROME_NAME } from "~/browser/t3ChromeProfile";
 import { Button } from "~/components/ui/button";
 import {
   Menu,
@@ -35,8 +36,11 @@ export interface PreviewMoreMenuActions {
   readonly zoomIn: () => void;
   readonly zoomOut: () => void;
   readonly resetZoom: () => void;
-  readonly clearCookies: () => void;
-  readonly clearCache: () => void;
+  /** Absent for a T3 Chrome tab: its data is managed in Chrome's own settings. */
+  readonly clearCookies?: () => void;
+  readonly clearCache?: () => void;
+  /** Raises the tab's own Chrome window. Only a T3 Chrome tab has one. */
+  readonly showInT3Chrome?: () => void;
   readonly openDevTools?: () => void;
   readonly toggleNativePictureInPicture?: () => void;
   readonly find?: () => void;
@@ -92,6 +96,8 @@ export function PreviewMoreMenu({
   const gt = useGT();
   const m = useMessages();
   const zoomLabel = `${Math.round(zoomFactor * 100)}%`;
+  // T3 Chrome's window sizes and zooms its own pages.
+  const ownsItsWindow = actions.showInT3Chrome !== undefined;
   const disabled = !enabled;
   return (
     <Menu>
@@ -119,9 +125,11 @@ export function PreviewMoreMenu({
           </MenuItem>
         ) : null}
         {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
-        <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
-          {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
-        </MenuItem>
+        {ownsItsWindow ? null : (
+          <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
+            {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
+          </MenuItem>
+        )}
         <MenuSub>
           <MenuSubTrigger disabled={disabled}>
             <T>Appearance</T>
@@ -140,52 +148,56 @@ export function PreviewMoreMenu({
           </MenuSubPopup>
         </MenuSub>
         <MenuSeparator />
-        <MenuItem
-          closeOnClick={false}
-          onClick={(event: React.MouseEvent) => event.preventDefault()}
-          className="justify-between"
-          disabled={disabled}
-        >
-          <span>
-            <T>Zoom</T>
-          </span>
-          <span className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon-xs"
-              type="button"
-              onClick={actions.zoomOut}
-              aria-label={gt`Zoom out`}
+        {ownsItsWindow ? null : (
+          <>
+            <MenuItem
+              closeOnClick={false}
+              onClick={(event: React.MouseEvent) => event.preventDefault()}
+              className="justify-between"
               disabled={disabled}
             >
-              <Minus />
-            </Button>
-            <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">
-              {zoomLabel}
-            </span>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              type="button"
-              onClick={actions.zoomIn}
-              aria-label={gt`Zoom in`}
-              disabled={disabled}
-            >
-              <PlusIcon />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              type="button"
-              onClick={actions.resetZoom}
-              aria-label={gt`Reset zoom`}
-              disabled={disabled}
-            >
-              <RotateCcw />
-            </Button>
-          </span>
-        </MenuItem>
-        <MenuSeparator />
+              <span>
+                <T>Zoom</T>
+              </span>
+              <span className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="icon-xs"
+                  type="button"
+                  onClick={actions.zoomOut}
+                  aria-label={gt`Zoom out`}
+                  disabled={disabled}
+                >
+                  <Minus />
+                </Button>
+                <span className="min-w-12 text-center text-xs tabular-nums text-muted-foreground">
+                  {zoomLabel}
+                </span>
+                <Button
+                  variant="outline"
+                  size="icon-xs"
+                  type="button"
+                  onClick={actions.zoomIn}
+                  aria-label={gt`Zoom in`}
+                  disabled={disabled}
+                >
+                  <PlusIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  type="button"
+                  onClick={actions.resetZoom}
+                  aria-label={gt`Reset zoom`}
+                  disabled={disabled}
+                >
+                  <RotateCcw />
+                </Button>
+              </span>
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
         <MenuGroup>
           {profileName ? (
             <MenuGroupLabel className="max-w-64">
@@ -196,12 +208,21 @@ export function PreviewMoreMenu({
               </span>
             </MenuGroupLabel>
           ) : null}
-          <MenuItem onClick={actions.clearCookies}>
-            <T>Clear cookies</T>
-          </MenuItem>
-          <MenuItem onClick={actions.clearCache}>
-            <T>Clear cache</T>
-          </MenuItem>
+          {actions.showInT3Chrome ? (
+            <MenuItem onClick={actions.showInT3Chrome} disabled={disabled}>
+              {gt`Show in ${{ browser: T3_CHROME_NAME }}`}
+            </MenuItem>
+          ) : null}
+          {actions.clearCookies ? (
+            <MenuItem onClick={actions.clearCookies}>
+              <T>Clear cookies</T>
+            </MenuItem>
+          ) : null}
+          {actions.clearCache ? (
+            <MenuItem onClick={actions.clearCache}>
+              <T>Clear cache</T>
+            </MenuItem>
+          ) : null}
         </MenuGroup>
       </MenuPopup>
     </Menu>

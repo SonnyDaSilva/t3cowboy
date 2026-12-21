@@ -232,6 +232,8 @@ export const PreviewAdjustInput = Schema.Struct({
   zoomFactor: Schema.optional(PreviewZoomFactor),
   hardReload: Schema.optional(Schema.Boolean),
   clear: Schema.optional(Schema.Literals(["cookies", "cache"])),
+  /** Brings the tab's own window to the front. Only a T3 Chrome tab has one. */
+  focus: Schema.optional(Schema.Boolean),
 });
 export type PreviewAdjustInput = typeof PreviewAdjustInput.Type;
 
@@ -301,6 +303,7 @@ const PreviewResizedEvent = Schema.Struct({
     Schema.Struct({
       hardReload: Schema.optional(Schema.Boolean),
       clear: Schema.optional(Schema.Literals(["cookies", "cache"])),
+      focus: Schema.optional(Schema.Boolean),
     }),
   ),
 });

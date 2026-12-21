@@ -17,6 +17,8 @@ Configure defaults in **Settings → Browser**:
 - **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark).
 - **Links & search**: Configure **Open links in** and **Search engine**.
 
+**T3 Chrome** is a separate Chrome window with its own sign-ins and extensions that both you and your agents can use. Choose the **T3 Chrome** profile for a tab, or make it the **Default browser profile**. The first use downloads about 200 MB, and the machine running the server needs a screen. T3 Chrome closes when the server stops and keeps its sign-ins for next time.
+
 ## Pick elements, annotate, and record
 
 - **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.

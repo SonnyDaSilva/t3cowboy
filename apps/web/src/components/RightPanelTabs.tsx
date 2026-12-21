@@ -11,7 +11,12 @@ import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import { useProjects, useQuietThreadShell, useServerConfigs } from "~/state/entities";
+import {
+  useEnvironmentSupportsServerBrowser,
+  useProjects,
+  useQuietThreadShell,
+  useServerConfigs,
+} from "~/state/entities";
 import type {
   ContextMenuItem,
   EnvironmentId,
@@ -100,6 +105,7 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { useBrowserDefaults } from "~/browser/browserDefaults";
+import { isT3ChromeProfile } from "~/browser/t3ChromeProfile";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
@@ -1273,7 +1279,10 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
   const messages = useMessages();
   const focusedSurface = props.surfaces.find((surface) => surface.id === props.activeSurfaceId);
   const ownsDesktopTitleBar = isElectron && props.mode === "inline";
-  const browserProfiles = useBrowserDefaults().profiles;
+  const serverBrowser = useEnvironmentSupportsServerBrowser(props.environmentId);
+  const browserProfiles = useBrowserDefaults().profiles.filter(
+    (profile) => serverBrowser || !isT3ChromeProfile(profile.id),
+  );
   const { resolvedTheme } = useTheme();
   const tabListRef = useRef<HTMLDivElement>(null);
   const addSurfaceTriggerRef = useRef<HTMLButtonElement>(null);

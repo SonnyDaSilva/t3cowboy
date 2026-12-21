@@ -6,9 +6,11 @@ import { resolveBrowserDefaults } from "~/browser/browserDefaults";
 import { isWebUrl, resolveBrowserLinkTargetPreference } from "~/browser/browserLinkTarget";
 import type { OpenPreviewMutation } from "~/browser/openFileInPreview";
 import { isPreviewAvailableFor, previewRuntimeFor } from "~/browser/previewRuntime";
+import { browserOpenTarget } from "~/browser/t3ChromeProfile";
 import { recordVisitForThread } from "~/browserHistoryStore";
 import { applyPreviewServerSnapshot } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { readEnvironmentSupportsServerBrowser } from "~/state/entities";
 
 const terminalLinkErrorContext = {
   environmentId: Schema.String,
@@ -56,14 +58,18 @@ export async function openTerminalLinkInPreview<E>(
   };
 
   const defaults = await resolveBrowserDefaults();
-  const runtime = previewRuntimeFor(input.threadRef.environmentId);
+  const { profileId, runtime } = browserOpenTarget({
+    profileId: defaults.profileId,
+    runtime: previewRuntimeFor(input.threadRef.environmentId),
+    serverBrowser: readEnvironmentSupportsServerBrowser(input.threadRef.environmentId),
+  });
   const result = await input.openPreview({
     environmentId: input.threadRef.environmentId,
     input: {
       threadId: input.threadRef.threadId,
       url: input.url,
       viewport: defaults.viewport,
-      profileId: defaults.profileId,
+      profileId,
       ...(runtime === undefined
         ? {}
         : { runtime, zoomFactor: defaults.zoomFactor, colorScheme: defaults.appearance }),
