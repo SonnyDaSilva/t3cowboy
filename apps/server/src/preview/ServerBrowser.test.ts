@@ -11,7 +11,6 @@ import {
   EnvironmentId,
   PreviewTabId,
   ProviderInstanceId,
-  T3_CHROME_BROWSER_PROFILE_ID,
   ThreadId,
   type PreviewAutomationResizeResult,
   type PreviewAutomationSnapshot,
@@ -53,9 +52,6 @@ const fakeContextsLayer = Layer.succeed(ServerBrowser.ServerBrowserContextsProvi
       contextRequests.push({ profileId, isolated: isolationKey !== undefined });
       if (contextFailure) throw contextFailure;
       const context = makeContext(options.onContextClose);
-      // A headed window sizes its own pages, so Playwright knows no viewport for them.
-      if (profileId === T3_CHROME_BROWSER_PROFILE_ID)
-        context.page.viewportSize.mockReturnValue(null);
       const setupFailure = pageSetupFailure;
       if (setupFailure) {
         context.newCDPSession = async () => {
@@ -65,7 +61,6 @@ const fakeContextsLayer = Layer.succeed(ServerBrowser.ServerBrowserContextsProvi
       contexts.push(context);
       return context as unknown as BrowserContext;
     },
-    t3ChromePage: (context) => context.newPage(),
     async scratchPage() {
       return encoderPageOverride ?? (makeEncoderPage() as unknown as Page);
     },
@@ -211,7 +206,6 @@ function makeContext(onClose?: (context: BrowserContext) => void, initialUrl = "
     goForward: vi.fn(async () => {}),
     reload: vi.fn(async () => {}),
     emulateMedia: vi.fn(async () => {}),
-    bringToFront: vi.fn(async () => {}),
     waitForLoadState: vi.fn(async (_state?: string, _options?: { timeout?: number }) => {}),
     evaluate: vi.fn(async () => ({
       url,
@@ -435,10 +429,6 @@ const dependencies = Layer.mergeAll(
     getDescriptor: Effect.die("unused descriptor"),
   }),
   PreviewBrowser.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-  Layer.succeed(PreviewBrowser.T3Chrome, {
-    executable: Effect.succeed("/test/t3-chrome"),
-    installed: Effect.succeedNone,
-  }),
   Layer.succeed(DesktopChannel.DesktopBrowserChannel, {
     available: true,
     awaitAttached: (key) => Effect.sync(() => desktopRenders(key.tabId)),
@@ -784,64 +774,6 @@ it.effect(
           input: {},
         });
         expect(popup.profileWarning).toContain("no T3 Code window");
-      }),
-    ).pipe(Effect.provide(layer)),
-);
-
-it.effect(
-  "a T3 Chrome tab stays in its own window: the desktop never takes it and nothing resizes it",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const browser = yield* ServerBrowser.ServerBrowser;
-        const broker = yield* Broker.PreviewAutomationBroker;
-        yield* Effect.yieldNow;
-        // An agent that names no profile opens in the user's default one.
-        yield* (yield* browser.profileReporter)({
-          profiles: [],
-          defaultProfileId: T3_CHROME_BROWSER_PROFILE_ID,
-        });
-        // A desktop that would draw the tab is never asked to.
-        desktopRendersNext = true;
-        const opened = yield* broker.invoke<PreviewAutomationStatus>({
-          scope,
-          operation: "open",
-          input: { reuseExistingTab: false, open: true },
-        });
-        const tabId = PreviewTabId.make(opened.tabId!);
-        const { page, sessions } = contexts[0]!;
-
-        expect(contextRequests).toEqual([
-          { profileId: T3_CHROME_BROWSER_PROFILE_ID, isolated: false },
-        ]);
-        expect(desktopConnections).toEqual([]);
-        // The window is on screen without a streamed viewer, and an explicit show raises it.
-        expect(opened).toMatchObject({ visible: true, viewport: { width: 1920, height: 1080 } });
-        expect(opened.profileWarning).toBeUndefined();
-        expect(page.bringToFront).toHaveBeenCalledOnce();
-
-        const resized = yield* broker.invoke<PreviewAutomationResizeResult>({
-          scope,
-          tabId,
-          operation: "resize",
-          input: { mode: "freeform", width: 900, height: 600 },
-        });
-        expect(resized.viewport).toEqual({ width: 1920, height: 1080 });
-
-        const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
-        yield* viewer.input({ type: "takeControl" });
-        yield* viewer.input({ type: "viewport", setting: { _tag: "fill" } });
-        yield* viewer.input({ type: "resize", width: 390, height: 844 });
-        // Viewers map pointer input with the size the window gives the page.
-        const outputs = yield* Stream.fromQueue(viewer.output).pipe(
-          Stream.takeUntil((output) => output._tag === "viewport"),
-          Stream.runCollect,
-        );
-        expect(viewportSizes(outputs)).toEqual(["1920x1080"]);
-        expect(page.setViewportSize).not.toHaveBeenCalled();
-        expect(
-          sessions.flatMap((session) => session.send.mock.calls.map(([method]) => method)),
-        ).not.toContain("Emulation.setDeviceMetricsOverride");
       }),
     ).pipe(Effect.provide(layer)),
 );
@@ -3680,7 +3612,6 @@ it.effect(
           profiles: [
             { id: "default", name: "Default" },
             { id: "incognito", name: "Incognito", incognito: true },
-            { id: "t3-chrome", name: "T3 Chrome" },
             { id: "profile-work", name: "Work" },
           ],
         });
@@ -3688,7 +3619,7 @@ it.effect(
         expect(unknown).toMatchObject({
           _tag: "PreviewAutomationExecutionError",
           reason:
-            'No browser profile is named "Personal". Use one of: Default (id default), Incognito (id incognito), T3 Chrome (id t3-chrome), Work (id profile-work).',
+            'No browser profile is named "Personal". Use one of: Default (id default), Incognito (id incognito), Work (id profile-work).',
         });
       }),
     ).pipe(Effect.provide(layer)),
@@ -3795,7 +3726,6 @@ it.effect(
         profiles: [
           { id: "default", name: "Default" },
           { id: "incognito", name: "Incognito", incognito: true },
-          { id: "t3-chrome", name: "T3 Chrome" },
           ...[...fromA, ...fromB].map(({ id, name }) => ({ id, name })),
         ],
       });

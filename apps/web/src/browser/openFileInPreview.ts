@@ -29,10 +29,8 @@ import {
   selectSelectedRightPanelSurface,
   useRightPanelStore,
 } from "~/rightPanelStore";
-import { readEnvironmentSupportsServerBrowser } from "~/state/entities";
 
 import { resolveBrowserDefaults } from "./browserDefaults";
-import { browserOpenTarget } from "./t3ChromeProfile";
 import { getMessages, msg } from "gt-react";
 import { markedTextEnglish, type MarkedText } from "@t3tools/client-runtime/errors";
 
@@ -78,11 +76,7 @@ export async function openUrlInPreview<E>(input: {
   if (isBrowserSettingsReadError(defaults)) {
     return AsyncResult.failure(Cause.fail(defaults));
   }
-  const { profileId, runtime } = browserOpenTarget({
-    profileId: input.profileId ?? defaults.profileId,
-    runtime: previewRuntimeFor(threadRef.environmentId),
-    serverBrowser: readEnvironmentSupportsServerBrowser(threadRef.environmentId),
-  });
+  const runtime = previewRuntimeFor(threadRef.environmentId);
   const previousActiveTabId = readThreadPreviewState(threadRef).activeTabId;
   // The server changes the active tab, not panel selection; selection changes come from the user.
   const selectedSurface = () =>
@@ -95,7 +89,7 @@ export async function openUrlInPreview<E>(input: {
       threadId: threadRef.threadId,
       url: input.url,
       viewport: defaults.viewport,
-      profileId,
+      profileId: input.profileId ?? defaults.profileId,
       ...(runtime === undefined
         ? {}
         : { runtime, zoomFactor: defaults.zoomFactor, colorScheme: defaults.appearance }),

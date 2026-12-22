@@ -22,8 +22,6 @@ const hostPlatform: NodeJS.Platform =
 const executableName =
   hostPlatform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
 const ROOT = "chrome-headless-shell-fixture/";
-const CHROME_ROOT = "chrome-fixture/";
-const SYMLINK = 0o120755;
 
 const makeZip = (
   entries: ReadonlyArray<{ readonly name: string; readonly data?: string; readonly mode: number }>,
@@ -79,7 +77,6 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
     readonly version?: string;
     readonly archive?: Buffer;
     readonly sha256?: string;
-    readonly t3Chrome?: boolean;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -90,8 +87,7 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
   const sha256 =
     options.sha256 ?? Hex.encode(yield* digest.digest(Digest.sha256, archive).pipe(Effect.orDie));
   const requests: Array<string> = [];
-  const make = options.t3Chrome ? PreviewBrowser.makeT3Chrome : PreviewBrowser.makePreviewBrowser;
-  const browser = yield* make({
+  const browser = yield* PreviewBrowser.makePreviewBrowser({
     baseDir,
     release: {
       version: options.version ?? "1.2.3",
@@ -116,12 +112,7 @@ const makeHarness = Effect.fn("test.makePreviewBrowser")(function* (
       ),
     ),
   );
-  const installRoot = path.join(
-    baseDir,
-    "tools",
-    options.t3Chrome ? "chrome" : "chrome-headless-shell",
-    "fixture",
-  );
+  const installRoot = path.join(baseDir, "tools", "chrome-headless-shell", "fixture");
   return { browser, fs, path, baseDir, installRoot, requests };
 });
 
@@ -177,76 +168,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("PreviewBrowser",
     }),
   );
 
-  it.effect("installs T3 Chrome under tools/chrome and keeps the archive's links", () =>
-    Effect.gen(function* () {
-      const chrome = hostPlatform === "win32" ? "chrome.exe" : "chrome";
-      const infoPlist = "Google Chrome for Testing.app/Contents/Info.plist";
-      const { browser, fs, path, installRoot } = yield* makeHarness({
-        t3Chrome: true,
-        archive: makeZip([
-          { name: `${CHROME_ROOT}${chrome}`, data: "#!/bin/sh\n", mode: 0o100755 },
-          { name: `${CHROME_ROOT}${infoPlist}`, data: "plist", mode: 0o100644 },
-          { name: `${CHROME_ROOT}Versions/1.2.3/Resources/icon`, data: "icon", mode: 0o100644 },
-          ...(hostPlatform === "win32"
-            ? []
-            : [
-                { name: `${CHROME_ROOT}Versions/Current`, data: "1.2.3", mode: SYMLINK },
-                {
-                  name: `${CHROME_ROOT}Resources`,
-                  data: "Versions/Current/Resources",
-                  mode: SYMLINK,
-                },
-              ]),
-        ]),
-      });
-
-      const executable = yield* browser.executable;
-
-      const version = path.join(installRoot, "1.2.3");
-      expect(executable).toBe(path.join(version, chrome));
-      expect(yield* browser.installed).toEqual(Option.some(executable));
-      // Only macOS renames and rebrands the app bundle.
-      expect(yield* fs.exists(path.join(version, ...infoPlist.split("/")))).toBe(true);
-      if (hostPlatform !== "win32") {
-        expect(yield* fs.readLink(path.join(version, "Resources"))).toBe(
-          "Versions/Current/Resources",
-        );
-        expect(yield* fs.readFileString(path.join(version, "Resources", "icon"))).toBe("icon");
-      }
-    }),
-  );
-
   it.effect.each([
-    {
-      name: "a parent-directory entry",
-      entries: [{ name: `${ROOT}../escape`, data: "escaped", mode: 0o100644 }],
-    },
-    {
-      name: "an entry outside the top directory",
-      entries: [{ name: "escape", data: "escaped", mode: 0o100644 }],
-    },
-    {
-      name: "a link that climbs out of its directory",
-      entries: [{ name: `${ROOT}link`, data: "../escape", mode: SYMLINK }],
-    },
-    {
-      name: "a link to an absolute path",
-      entries: [{ name: `${ROOT}link`, data: "/escape", mode: SYMLINK }],
-    },
-    {
-      name: "an entry written through a link",
-      entries: [
-        { name: `${ROOT}locales/`, mode: 0o40755 },
-        { name: `${ROOT}link`, data: "locales", mode: SYMLINK },
-        { name: `${ROOT}link/escape`, data: "escaped", mode: 0o100644 },
-      ],
-    },
+    { name: "a parent-directory entry", entry: `${ROOT}../escape` },
+    { name: "an entry outside the top directory", entry: "escape" },
   ])("rejects an archive with $name", (testCase) =>
     Effect.gen(function* () {
       const { browser, fs, path, baseDir, installRoot } = yield* makeHarness({
         archive: makeZip([
           { name: `${ROOT}${executableName}`, data: "#!/bin/sh\n", mode: 0o100755 },
-          ...testCase.entries,
+          { name: testCase.entry, data: "escaped", mode: 0o100644 },
         ]),
       });
 

@@ -47,7 +47,6 @@ import {
   type PreviewViewportSetting,
   ThreadId,
   SERVER_BROWSER_AUTOMATION_CLIENT_ID,
-  T3_CHROME_BROWSER_PROFILE_ID,
   type PreviewAppearancePreference,
   PREVIEW_TITLE_MAX_LENGTH,
   truncatePreviewTitle,
@@ -105,7 +104,7 @@ import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNaviga
 
 type ServerBrowserContextsLike = Pick<
   ServerBrowserContexts,
-  "contextFor" | "t3ChromePage" | "scratchPage" | "connectDesktopPage" | "clearProfile" | "close"
+  "contextFor" | "scratchPage" | "connectDesktopPage" | "clearProfile" | "close"
 >;
 
 interface ServerBrowserContextsFactory {
@@ -542,12 +541,6 @@ interface ServerTab {
   readonly isolatedContext: boolean;
 
   readonly desktop: { readonly close: () => Promise<void> } | null;
-  /**
-   * The page is drawn in a window of its own, a desktop webview or T3 Chrome, where the user
-   * works in it directly. That window sizes it: the server measures the page and never
-   * sets its viewport or zoom.
-   */
-  readonly ownWindow: boolean;
   /** A desktop app was connected but did not take the tab, so it runs without the user's profile. */
   readonly desktopMissed: boolean;
   readonly profileId: string | undefined;
@@ -568,7 +561,7 @@ interface ServerTab {
   desktopSetting: PreviewViewportSetting;
   colorScheme: PreviewAppearancePreference;
   zoomFactor: number;
-  /** Last usable CSS size measured in the page's own window. */
+  /** Last usable CSS size measured on the desktop. */
   desktopViewport: { readonly width: number; readonly height: number } | null;
   desktopViewportRead: Promise<ServerTab["desktopViewport"]>;
   /** A read queued behind `desktopViewportRead`, shared by every caller that waits for it. */
@@ -650,9 +643,6 @@ const cutText = (text: string, limit: number) => {
 };
 
 const tabKey = (threadId: string, tabId: string) => `${threadId}\u0000${tabId}`;
-
-const inT3Chrome = (tab: { readonly profileId?: string | undefined }) =>
-  tab.profileId === T3_CHROME_BROWSER_PROFILE_ID;
 
 const pushBounded = <A>(
   buffer: Array<A>,
@@ -798,7 +788,6 @@ const make = Effect.gen(function* () {
   const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const previewBrowser = yield* PreviewBrowser.PreviewBrowser;
-  const t3Chrome = yield* PreviewBrowser.T3Chrome;
   const desktopChannel = yield* DesktopBrowserChannel.DesktopBrowserChannel;
   const agentTurns = yield* (yield* PreviewAgentActivity.PreviewAgentActivity).changes;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
@@ -834,8 +823,7 @@ const make = Effect.gen(function* () {
     profilesDir: NodePath.join(config.stateDir, "server-browser", "profiles"),
     idleBrowserMs: 5 * 60_000,
     executable: () => runPromise(previewBrowser.executable),
-    t3ChromeExecutable: () => runPromise(t3Chrome.executable),
-    chrome: { version: PreviewBrowser.VERSION, ...host },
+    chrome: { version: PreviewBrowser.VERSION, platform: host.platform },
     // An agent scope keeps Chrome out of the server's memory protection and OOM score.
     launcher: async (executable) => {
       const launch = await runPromise(
@@ -929,8 +917,8 @@ const make = Effect.gen(function* () {
       : null;
 
   const updateFileChooserInterception = (tab: ServerTab) => {
-    // Only agents and streamed controllers can answer intercepted uploads; a page in its own window uses the OS picker.
-    const intercept = !tab.ownWindow || tab.agentOperating || tab.control.controller !== null;
+    // Only agents and streamed controllers can answer intercepted uploads; native desktop views use the OS picker.
+    const intercept = !tab.desktop || tab.agentOperating || tab.control.controller !== null;
     if (intercept === tab.fileChooserIntercepted) return;
     tab.fileChooserIntercepted = intercept;
     if (intercept) tab.page.on("filechooser", tab.onFileChooser);
@@ -1140,7 +1128,7 @@ const make = Effect.gen(function* () {
     );
   };
 
-  // A page in its own window has no Playwright viewport; an isolated world keeps page script
+  // Desktop pages have no Playwright viewport; an isolated world keeps page script
   // from overriding the CSS size. A failed read answers null and keeps the last usable size.
   const readDesktopViewport = async (tab: ServerTab) => {
     const changes = tab.desktopViewportChanges;
@@ -1184,7 +1172,7 @@ const make = Effect.gen(function* () {
 
   const layoutSize = async (tab: ServerTab) => {
     // A dialog blocks page script; its close measures again.
-    if (tab.ownWindow) {
+    if (tab.desktop) {
       return tab.dialog
         ? tab.desktopViewport
         : ((await measureDesktopViewport(tab)) ?? tab.desktopViewport);
@@ -1207,7 +1195,7 @@ const make = Effect.gen(function* () {
   };
 
   const applyZoom = async (tab: ServerTab) => {
-    if (tab.ownWindow) return;
+    if (tab.desktop) return;
     const size = tab.page.viewportSize();
     if (!size) return;
     if (tab.zoomFactor === 1) {
@@ -1253,8 +1241,6 @@ const make = Effect.gen(function* () {
       offerViewerSize(tab, setting._tag === "fill" ? (latest ?? null) : null);
       return;
     }
-    // T3 Chrome keeps the size of its window whatever the setting asks for.
-    if (tab.ownWindow) return;
     const size = fixedViewportSize(setting) ?? latest ?? UNATTACHED_FILL_VIEWPORT;
     await tab.page.setViewportSize({ width: size.width, height: size.height });
     await applyZoom(tab);
@@ -1268,7 +1254,7 @@ const make = Effect.gen(function* () {
       await tab.page.emulateMedia({ colorScheme: colorScheme === "system" ? null : colorScheme });
     }
     const zoomFactor = snapshot.zoomFactor ?? 1;
-    if (zoomFactor !== tab.zoomFactor && !tab.ownWindow) {
+    if (zoomFactor !== tab.zoomFactor && !tab.desktop) {
       tab.zoomFactor = zoomFactor;
       await applyZoom(tab);
       await broadcastViewport(tab);
@@ -1432,13 +1418,10 @@ const make = Effect.gen(function* () {
   ): Promise<ServerTab> => {
     const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
-    // T3 Chrome draws its own tabs, so the desktop is never asked to.
-    const t3ChromeTab = inT3Chrome(snapshot);
     const desktop =
-      adopted === undefined && !t3ChromeTab && (await desktopRenders(snapshot))
+      adopted === undefined && (await desktopRenders(snapshot))
         ? await connectDesktop(snapshot)
         : null;
-    const ownWindow = desktop !== null || t3ChromeTab;
     if (desktop) opened.push(desktop.close);
     // Attaching over CDP emulates a light scheme; a tab on System follows the desktop's.
     if (desktop) await desktop.page.emulateMedia({ colorScheme: null });
@@ -1465,10 +1448,7 @@ const make = Effect.gen(function* () {
     if (isolatedContext) opened.push(() => context.close());
     if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
     if (!desktop) await prepareContext(context);
-    const page =
-      adopted?.page ??
-      desktop?.page ??
-      (t3ChromeTab ? await contexts.t3ChromePage(context) : await context.newPage());
+    const page = adopted?.page ?? desktop?.page ?? (await context.newPage());
     if (!desktop) opened.push(() => page.close());
     const cdp = await context.newCDPSession(page);
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
@@ -1502,8 +1482,7 @@ const make = Effect.gen(function* () {
       },
       isolatedContext,
       desktop: desktop === null ? null : { close: desktop.close },
-      ownWindow,
-      desktopMissed: adopted?.desktopMissed ?? (desktopChannel.available && !ownWindow),
+      desktopMissed: adopted?.desktopMissed ?? (desktopChannel.available && desktop === null),
       profileId: snapshot.profileId,
       openerTabId: adopted?.openerTabId,
       downloads: [],
@@ -1547,12 +1526,12 @@ const make = Effect.gen(function* () {
       captureLock: Promise.resolve(),
       capturing: 0,
     };
-    if (!ownWindow)
+    if (!desktop)
       cdp.on("Fetch.authRequired", (event) =>
         requestAuth(tab, event.requestId, event.authChallenge),
       );
-    // A page in its own window keeps that window's sign-in prompt for HTTP auth.
-    await installPdfDocumentNavigation(cdp, { handleAuthRequests: !ownWindow });
+    // Desktop tabs keep the desktop shell's own handling of HTTP auth.
+    await installPdfDocumentNavigation(cdp, { handleAuthRequests: !desktop });
     // The desktop's page is already a normal browser. A popup's first request
     // precedes this override, so its Sec-CH-UA brands still name HeadlessChrome.
     if (!desktop) await contextsProvider.presentAsChrome(cdp, host);
@@ -1560,12 +1539,12 @@ const make = Effect.gen(function* () {
     cdp.on("Runtime.bindingCalled", ({ name, executionContextId }) => {
       if (name === TITLE_BINDING) return titleChanged(tab, executionContextId);
     });
-    if (!ownWindow) {
+    if (!desktop) {
       await page.setViewportSize(fixedViewportSize(tab.setting) ?? UNATTACHED_FILL_VIEWPORT);
     }
     await applyRendering(tab, snapshot);
-    if (ownWindow) {
-      // Its window resizes and zooms the page itself; viewers map input with the new size.
+    if (desktop) {
+      // The desktop resizes and zooms its webview itself; viewers map input with the new size.
       const remeasure = () => {
         tab.desktopViewportStale = true;
         tab.desktopViewportChanges += 1;
@@ -1742,8 +1721,7 @@ const make = Effect.gen(function* () {
       };
       broadcastControl(tab);
     });
-    // T3 Chrome saves downloads itself, like any Chrome, so none are collected for its tabs.
-    if (!t3ChromeTab) page.on("download", (download) => void saveDownload(tab, download));
+    page.on("download", (download) => void saveDownload(tab, download));
     updateFileChooserInterception(tab);
     // Popups become tabs and keep `window.opener`, so sign-in popups can report back.
     page.on("popup", (popup) => void adoptPopup(tab, popup));
@@ -2185,10 +2163,8 @@ const make = Effect.gen(function* () {
   };
 
   // The desktop draws its tabs in its own webview, so they never get a streamed viewer.
-  const isWatched = (tab: ServerTab) =>
+  const isVisible = (tab: ServerTab) =>
     tab.viewers.size > 0 || (tab.desktop !== null && desktopChannel.isShown(tab));
-  // A T3 Chrome tab is on screen in its window whether or not a client streams it.
-  const isVisible = (tab: ServerTab) => isWatched(tab) || inT3Chrome(tab);
 
   const reclaimingTabs = new Set<ServerTab>();
   const idleAgentTabs = () => {
@@ -2197,7 +2173,7 @@ const make = Effect.gen(function* () {
       (tab) =>
         tab.control.agentId !== null &&
         !reclaimingTabs.has(tab) &&
-        !isWatched(tab) &&
+        !isVisible(tab) &&
         tab.usedAt < cutoff,
     );
   };
@@ -2278,10 +2254,10 @@ const make = Effect.gen(function* () {
     );
   }, Effect.uninterruptible);
 
-  // Browsing in a page's own window bypasses streamed viewers and server input tracking,
+  // Desktop browsing bypasses streamed viewers and server input tracking,
   // so these idle signals only apply to headless tabs.
   const closeIdleAgentTabs = () => {
-    for (const tab of idleAgentTabs()) if (!tab.ownWindow) dropTab(tab, true);
+    for (const tab of idleAgentTabs()) if (tab.desktop === null) dropTab(tab, true);
   };
 
   const latestThreadTab = (threadId: string, agentSessionId?: string) => {
@@ -2511,7 +2487,7 @@ const make = Effect.gen(function* () {
     const statusUrl = statusUrlOf(tab, loadError);
     const [viewport, title] = await Promise.all([
       // A late measurement still lands in desktopViewport for the next status.
-      tab.ownWindow
+      tab.desktop
         ? withinStatusDeadline(desktopStatusViewport(tab), () => tab.desktopViewport)
         : tab.page.viewportSize(),
       statusUrl === null || tab.dialog
@@ -2613,9 +2589,7 @@ const make = Effect.gen(function* () {
         if (message.includes("Download is starting")) {
           throw new ServerBrowserPage.ServerBrowserOperationError({
             tag: "PreviewAutomationExecutionError",
-            message: inT3Chrome(tab)
-              ? `${url} is a file this browser cannot show, so T3 Chrome saved it with the user's own downloads. preview_status does not list it.`
-              : `${url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads.`,
+            message: `${url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads.`,
           });
         }
         if (/ERR_[A-Z_]+/.test(message)) {
@@ -2640,7 +2614,7 @@ const make = Effect.gen(function* () {
 
   // Pointer positions are page CSS pixels, so zoom shrinks the width they scale against.
   const recordingCssWidth = (tab: ServerTab, fallback: number = UNATTACHED_FILL_VIEWPORT.width) => {
-    if (tab.ownWindow) {
+    if (tab.desktop) {
       return tab.desktopViewportMeasuredChanges === tab.desktopViewportChanges
         ? tab.desktopViewport?.width
         : undefined;
@@ -2653,7 +2627,7 @@ const make = Effect.gen(function* () {
     tab: ServerTab,
     capture: () => Promise<string | undefined>,
   ) => {
-    if (tab.ownWindow) await layoutSize(tab);
+    if (tab.desktop) await layoutSize(tab);
     const width = recordingCssWidth(tab);
     if (width === undefined) return;
     const changes = tab.desktopViewportChanges;
@@ -3177,10 +3151,7 @@ const make = Effect.gen(function* () {
               );
               // Only an explicit show is sure to reach a client; desktop tabs are visible without a viewer.
               const remainingMs = deadlineMs - performance.now();
-              // T3 Chrome shows the tab in its own window; only an explicit show raises it.
-              if (reveal === true && inT3Chrome(tab))
-                shown = tab.page.bringToFront().catch(constVoid);
-              else if (reveal === true && tab.viewers.size === 0 && tab.desktop === null)
+              if (reveal === true && tab.viewers.size === 0 && tab.desktop === null)
                 shown = awaitViewer(tab, Math.min(REVEAL_VIEWER_WAIT_MS, remainingMs));
               // A desktop panel reports the revealed tab shown a few hops after the reveal.
               else if (reveal === true && !isVisible(tab))
@@ -3332,11 +3303,11 @@ const make = Effect.gen(function* () {
         );
         await applySetting(tab, setting);
         if (!tab.desktop) {
-          // T3 Chrome took no new size, so the answer is the one its window has.
-          const viewport = tab.ownWindow
-            ? await layoutSize(tab)
-            : (tab.page.viewportSize() ?? UNATTACHED_FILL_VIEWPORT);
-          return { tabId: tab.tabId, setting, ...(viewport ? { viewport } : {}) };
+          return {
+            tabId: tab.tabId,
+            setting,
+            viewport: tab.page.viewportSize() ?? UNATTACHED_FILL_VIEWPORT,
+          };
         }
         const changed =
           tab.desktopResizeUndrawn || from?.width !== to?.width || from?.height !== to?.height;
@@ -3404,7 +3375,7 @@ const make = Effect.gen(function* () {
         const snapshotInput = input as PreviewAutomationSnapshotInput | undefined;
         const rendering = {
           ...tab,
-          renderScale: tab.ownWindow ? "display" : RENDER_SCALE,
+          renderScale: tab.desktop ? "display" : RENDER_SCALE,
           fullScreenshot: snapshotInput?.fullScreenshot,
         } as const;
         const snapshot = await withScreencastsPaused(tab, () =>
@@ -3544,8 +3515,6 @@ const make = Effect.gen(function* () {
         const setting = event.snapshot.viewport ?? FILL_PREVIEW_VIEWPORT;
         // Desktop tabs record the setting at once, so status need not wait behind an agent action.
         if (tab.desktop) tab.setting = setting;
-        // Raising T3 Chrome's window touches no page state, so it does not wait for the tab's queue.
-        if (event.request?.focus && inT3Chrome(tab)) void tab.page.bringToFront().catch(constVoid);
         await tab.control
           .system(async () => {
             const applied = tab.desktop ? tab.desktopSetting : tab.setting;
@@ -3765,7 +3734,6 @@ const make = Effect.gen(function* () {
           offerViewerSize(tab, { width, height });
           return;
         }
-        if (tab.ownWindow) return;
         const current = tab.page.viewportSize();
         if (current?.width === width && current.height === height) return;
         await tab.page.setViewportSize({ width, height });

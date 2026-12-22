@@ -99,7 +99,6 @@ import {
   useRendersServerTabNatively,
 } from "~/browser/previewRuntime";
 import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
-import { availableBrowserProfileId, isT3ChromeProfile } from "~/browser/t3ChromeProfile";
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
@@ -244,9 +243,8 @@ export function PreviewView({
       : null;
   const snapshot = tabId ? (previewState.sessions[tabId] ?? null) : null;
   const nativeServerTab = useRendersServerTabNatively(threadRef.environmentId, snapshot);
-  const isT3ChromeTab = isT3ChromeProfile(snapshot?.profileId);
-  const serverOwnsRendering = snapshot?.runtime === "server" || isT3ChromeTab;
-  const isServerTab = serverOwnsRendering && !nativeServerTab;
+  const isServerTab = snapshot?.runtime === "server" && !nativeServerTab;
+  const serverOwnsRendering = snapshot?.runtime === "server";
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
   const [serverAspectRatio, setServerAspectRatio] = useState<number | null>(null);
@@ -547,12 +545,8 @@ export function PreviewView({
         zoomIn: handleZoomIn,
         zoomOut: handleZoomOut,
         resetZoom: handleResetZoom,
-        ...(isT3ChromeTab
-          ? { showInT3Chrome: () => void adjustServerTab({ focus: true }) }
-          : {
-              clearCookies: () => void adjustServerTab({ clear: "cookies" }),
-              clearCache: () => void adjustServerTab({ clear: "cache" }),
-            }),
+        clearCookies: () => void adjustServerTab({ clear: "cookies" }),
+        clearCache: () => void adjustServerTab({ clear: "cache" }),
         ...(nativeServerTab && previewBridge
           ? {
               openDevTools: desktopCall(previewBridge.openDevTools),
@@ -1026,7 +1020,6 @@ export function PreviewView({
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
-        onShowInT3Chrome={moreMenuActions?.showInT3Chrome}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
         recording={recordingRuntimeTabId !== null}
@@ -1045,8 +1038,7 @@ export function PreviewView({
             : undefined
         }
         leadingActions={
-          activeProfileId !==
-          availableBrowserProfileId(browserDefaults.profileId, serverBrowser) ? (
+          activeProfileId !== browserDefaults.profileId ? (
             <SharedTooltipTrigger
               render={<Badge variant="outline" className="max-w-28 shrink-0" />}
               label={activeProfileName}

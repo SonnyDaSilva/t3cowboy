@@ -46,7 +46,6 @@ import { getMessages, msg, T, useGT, useMessages, Var, type Msg } from "gt-react
 import { type MessageResolver } from "../../i18n/messages";
 
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
-import { isT3ChromeProfile } from "~/browser/t3ChromeProfile";
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
 import { previewBridge } from "~/components/preview/previewBridge";
 import { cn, randomUUID } from "~/lib/utils";
@@ -1460,8 +1459,6 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
         {listedProfiles.map((profile, index) => {
           const builtIn = isBuiltInBrowserProfileId(profile.id);
           const isDefault = profile.id === resolvedDefaultId;
-          // Its data lives in the real Chrome window, not in a partition this app can clear.
-          const t3Chrome = isT3ChromeProfile(profile.id);
           return (
             <div
               key={profile.id}
@@ -1473,17 +1470,12 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
               <span className="flex min-w-0 flex-1 items-center gap-2">
                 {builtIn ? (
                   <span
-                    className={cn("flex min-w-0 flex-col", profileWritesDisabled && "opacity-64")}
+                    className={cn(
+                      "truncate text-sm text-foreground",
+                      profileWritesDisabled && "opacity-64",
+                    )}
                   >
-                    <span className="truncate text-sm text-foreground">{profile.name}</span>
-                    {t3Chrome ? (
-                      <span className="text-xs text-muted-foreground">
-                        <T>
-                          A separate Chrome window that keeps your sign-ins and extensions. Agents
-                          can use it too.
-                        </T>
-                      </span>
-                    ) : null}
+                    {profile.name}
                   </span>
                 ) : (
                   <DraftInput
@@ -1528,18 +1520,16 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                   >
                     <T>Set as default</T>
                   </MenuItem>
-                  {t3Chrome ? null : (
-                    <MenuItem
-                      disabled={!settingsHydrated || !removalAvailable}
-                      onClick={() => {
-                        if (serverProfileData.environmentIds.length > 0) {
-                          setProfilePendingClear(profile);
-                        } else clearProfileData(profile.id, profile.name);
-                      }}
-                    >
-                      <T>Clear cookies and cache</T>
-                    </MenuItem>
-                  )}
+                  <MenuItem
+                    disabled={!settingsHydrated || !removalAvailable}
+                    onClick={() => {
+                      if (serverProfileData.environmentIds.length > 0) {
+                        setProfilePendingClear(profile);
+                      } else clearProfileData(profile.id, profile.name);
+                    }}
+                  >
+                    <T>Clear cookies and cache</T>
+                  </MenuItem>
                   {builtIn ? null : (
                     <MenuItem
                       variant="destructive"
@@ -1551,7 +1541,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                       <T>Remove profile and data</T>
                     </MenuItem>
                   )}
-                  {!removalAvailable && !t3Chrome ? (
+                  {!removalAvailable ? (
                     <>
                       <MenuSeparator />
                       <MenuItem disabled>
@@ -1661,9 +1651,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
         <BrowserImportWizard
           source={importSession.source}
           destinationEnvironmentName={importSession.environmentName}
-          targetProfiles={listedProfiles
-            .filter((profile) => !isT3ChromeProfile(profile.id))
-            .map((profile) => ({ id: profile.id, name: profile.name }))}
+          targetProfiles={listedProfiles.map((profile) => ({ id: profile.id, name: profile.name }))}
           canCreateProfile={settingsHydrated && !atProfileLimit}
           onImport={(input) =>
             runWizardImport(importSession.source, importSession.environmentId, input)

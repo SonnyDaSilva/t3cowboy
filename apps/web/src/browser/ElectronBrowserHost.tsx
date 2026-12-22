@@ -32,7 +32,6 @@ import { HostedBrowserWebview } from "./HostedBrowserWebview";
 import { openUrlInPreview } from "./openFileInPreview";
 import { rendersServerTabNatively } from "./previewRuntime";
 import { previewRuntimeTabId } from "./previewRuntimeTabId";
-import { availableBrowserProfileId, isT3ChromeProfile } from "./t3ChromeProfile";
 
 /** Every session this window renders as a hosted webview, in a fixed (non-display) order. */
 function hostedBrowserSessions(
@@ -45,9 +44,8 @@ function hostedBrowserSessions(
       ? Object.values(previewState.sessions)
           .filter(
             (snapshot) =>
-              !isT3ChromeProfile(snapshot.profileId) &&
-              (snapshot.runtime !== "server" ||
-                rendersServerTabNatively(threadRef.environmentId, primaryEnvironmentId, snapshot)),
+              snapshot.runtime !== "server" ||
+              rendersServerTabNatively(threadRef.environmentId, primaryEnvironmentId, snapshot),
           )
           .map((snapshot) => ({
             threadRef,
@@ -186,8 +184,7 @@ function useTabProfileId(profileId: string | undefined): string | undefined {
   const defaultProfileId = useBrowserDefaults().profileId;
   const [fallback, setFallback] = useState<string | undefined>(undefined);
   if (profileId === undefined && hydrated && fallback === undefined) {
-    // A webview is never a T3 Chrome tab.
-    setFallback(availableBrowserProfileId(defaultProfileId, false));
+    setFallback(defaultProfileId);
   }
   return profileId ?? fallback;
 }

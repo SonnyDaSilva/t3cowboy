@@ -1,7 +1,7 @@
 // oxlint-disable effecttsgo/global-timers -- Hands a real file on disk to a real desktop browser; a fake timer holds a profile removal open.
 import * as NodeEvents from "node:events";
 
-import { INCOGNITO_BROWSER_PROFILE_ID, T3_CHROME_BROWSER_PROFILE_ID } from "@t3tools/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
 import type { Browser, BrowserContext, BrowserType } from "playwright-core";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -14,42 +14,12 @@ const launches = {
   rm: vi.fn().mockResolvedValue(undefined),
 };
 
-const makePage = (targetId = "start") => ({
-  targetId,
-  url: vi.fn(() => "about:blank"),
-  isClosed: () => false,
-  close: vi.fn(async () => {}),
-  /** Settles once the page is told to name Google Chrome in its client hints. */
-  presented: Promise.withResolvers<void>(),
-});
-
-const makeContext = (pages: ReadonlyArray<ReturnType<typeof makePage>> = []) => {
+const makeContext = () => {
   const events = new NodeEvents.EventEmitter();
   let closed = false;
-  const browserSession = { send: vi.fn(async (_method: string, _params?: object) => ({})) };
   return {
-    on: vi.fn((event: string, listener: (...args: Array<unknown>) => void) =>
-      events.on(event, listener),
-    ),
-    off: (event: string, listener: (...args: Array<unknown>) => void) =>
-      events.off(event, listener),
-    emit: (event: string, ...args: Array<unknown>) => events.emit(event, ...args),
-    pages: vi.fn(() => [...pages]),
-    browserSession,
-    browser: () => ({
-      newBrowserCDPSession: async () => ({ ...browserSession, detach: async () => {} }),
-    }),
-    newCDPSession: async (page: ReturnType<typeof makePage>) => ({
-      send: async (method: string) => {
-        if (method === "Emulation.setUserAgentOverride") page.presented.resolve();
-        return {
-          product: "Chrome/157.0.8103.78",
-          userAgent: "Chrome/157.0.0.0",
-          targetInfo: { targetId: page.targetId },
-        };
-      },
-      detach: async () => {},
-    }),
+    on: vi.fn((event: string, listener: () => void) => events.on(event, listener)),
+    pages: vi.fn(() => []),
     newPage: vi.fn(async () => ({ once: vi.fn() })),
     isClosed: () => closed,
     close: vi.fn(async () => {
@@ -83,9 +53,8 @@ const makeBrowser = () => {
 const options = () => ({
   profilesDir: "/test/profiles",
   executable: vi.fn(async () => "/test/chromium"),
-  t3ChromeExecutable: vi.fn(async () => "/test/t3-chrome"),
   env: {},
-  chrome: { version: "157.0.8103.78", platform: "linux" as NodeJS.Platform, arch: "x64" },
+  chrome: { version: "157.0.8103.78", platform: "linux" as NodeJS.Platform },
   browserType: {
     launch: launches.launch,
     launchPersistentContext: launches.persistent,
@@ -200,77 +169,6 @@ describe("ServerBrowserContexts", () => {
     expect(launches.mkdir).toHaveBeenCalledWith("/test/profiles/work%2Fteam", { recursive: true });
     await pool.close();
     expect(human.close).toHaveBeenCalledTimes(1);
-  });
-
-  it("runs T3 Chrome as the user's own headed browser and leaves its pages and profile alone", async () => {
-    const startPage = makePage();
-    const chrome = makeContext([startPage]);
-    launches.persistent.mockResolvedValue(chrome as unknown as BrowserContext);
-    const configuration = options();
-    const pool = new ServerBrowserContexts(configuration);
-    const context = await pool.contextFor(T3_CHROME_BROWSER_PROFILE_ID);
-
-    // Playwright's automation defaults would switch off the user's extensions.
-    expect(launches.persistent).toHaveBeenCalledExactlyOnceWith("/test/profiles/t3-chrome", {
-      executablePath: "/test/t3-chrome",
-      env: {},
-      headless: false,
-      viewport: null,
-      colorScheme: null,
-      reducedMotion: null,
-      forcedColors: null,
-      contrast: null,
-      chromiumSandbox: true,
-      ignoreDefaultArgs: expect.arrayContaining(["--enable-automation", "--disable-extensions"]),
-      args: ["--disable-blink-features=AutomationControlled", "--hide-crash-restore-bubble"],
-    });
-    expect(configuration.executable).not.toHaveBeenCalled();
-    expect(chrome.browserSession.send).toHaveBeenCalledExactlyOnceWith(
-      "Browser.setDownloadBehavior",
-      { behavior: "default" },
-    );
-    // Every tab names Google Chrome, including one the user opens by hand.
-    const byHand = makePage();
-    chrome.emit("page", byHand);
-    await Promise.all([startPage.presented.promise, byHand.presented.promise]);
-
-    // The first tab takes the blank launch tab over, once.
-    expect(startPage.close).not.toHaveBeenCalled();
-    expect(await pool.t3ChromePage(context)).toBe(startPage);
-    // Later tabs open in the background, so the window never jumps in front of the user.
-    const later = makePage("later");
-    chrome.browserSession.send.mockImplementation(async (method) => {
-      if (method !== "Target.createTarget") return {};
-      chrome.emit("page", byHand);
-      chrome.emit("page", later);
-      return { targetId: "later" };
-    });
-    expect(await pool.t3ChromePage(context)).toBe(later);
-    expect(chrome.browserSession.send).toHaveBeenLastCalledWith("Target.createTarget", {
-      url: "about:blank",
-      background: true,
-    });
-    expect(chrome.newPage).not.toHaveBeenCalled();
-
-    await pool.clearProfile(T3_CHROME_BROWSER_PROFILE_ID);
-    expect(chrome.close).not.toHaveBeenCalled();
-    expect(launches.rm).not.toHaveBeenCalled();
-
-    // The user quit Chrome, so the next tab launches it again. A launch tab they used stays theirs.
-    await chrome.close();
-    const used = makePage();
-    const reopened = makeContext([used]);
-    launches.persistent.mockResolvedValue(reopened as unknown as BrowserContext);
-    const relaunched = await pool.contextFor(T3_CHROME_BROWSER_PROFILE_ID);
-    expect(relaunched).not.toBe(context);
-    used.url.mockReturnValue("https://example.com/");
-    const next = makePage("next");
-    reopened.browserSession.send.mockImplementation(async (method) => {
-      if (method === "Target.createTarget") reopened.emit("page", next);
-      return { targetId: "next" };
-    });
-    expect(await pool.t3ChromePage(relaunched)).toBe(next);
-    await pool.close();
   });
 
   it("clears a profile by closing its open context before deleting its storage", async () => {

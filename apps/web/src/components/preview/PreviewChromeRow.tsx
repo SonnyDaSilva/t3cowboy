@@ -1,6 +1,5 @@
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import {
-  AppWindow,
   ArrowLeft,
   ArrowRight,
   Camera,
@@ -21,7 +20,6 @@ import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Tooltip, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { T3_CHROME_NAME } from "~/browser/t3ChromeProfile";
 import { cn } from "~/lib/utils";
 import { preloadThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayerHost";
 
@@ -40,7 +38,6 @@ interface Props {
   onStopLoading: () => void;
   onSubmit: (url: string) => void;
   onOpenInBrowser?: (() => void) | undefined;
-  onShowInT3Chrome?: (() => void) | undefined;
   onCapture?: ((record: boolean) => void) | undefined;
   captureDisabled?: boolean | undefined;
   recording?: boolean | undefined;
@@ -71,7 +68,6 @@ export function PreviewChromeRow({
   onStopLoading,
   onSubmit,
   onOpenInBrowser,
-  onShowInT3Chrome,
   onCapture,
   captureDisabled,
   recording,
@@ -88,7 +84,6 @@ export function PreviewChromeRow({
   const gt = useGT();
   const [draft, setDraft] = useState(url);
   const [inputFocused, setInputFocused] = useState(false);
-  const showInT3ChromeLabel = gt`Show in ${{ browser: T3_CHROME_NAME }}`;
 
   const submit = (event?: FormEvent | KeyboardEvent) => {
     event?.preventDefault();
@@ -207,22 +202,6 @@ export function PreviewChromeRow({
             <InputGroupAddon align="inline-end">
               {}
               <span className="pointer-events-none flex opacity-0 transition-opacity focus-within:pointer-events-auto focus-within:opacity-100 group-hover/address:pointer-events-auto group-hover/address:opacity-100">
-                {onShowInT3Chrome ? (
-                  <SharedTooltipTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={onShowInT3Chrome}
-                        aria-label={showInT3ChromeLabel}
-                        type="button"
-                      />
-                    }
-                    label={showInT3ChromeLabel}
-                  >
-                    <AppWindow />
-                  </SharedTooltipTrigger>
-                ) : null}
                 <SharedTooltipTrigger
                   render={
                     <Button

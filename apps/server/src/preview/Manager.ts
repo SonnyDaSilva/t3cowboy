@@ -12,7 +12,6 @@ import {
   FILL_PREVIEW_VIEWPORT,
   PreviewSessionLookupError,
   type PreviewSessionSnapshot,
-  T3_CHROME_BROWSER_PROFILE_ID,
 } from "@t3tools/contracts";
 import {
   isPreviewUrlNormalizationError,
@@ -192,10 +191,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
 
   const open: PreviewManager["Service"]["open"] = Effect.fn("PreviewManager.open")(
     function* (input) {
-      // T3 Chrome is a window the server launches. Its tab is headless from the first snapshot,
-      // because a desktop mounts a webview for any server tab that is not.
-      const t3Chrome = input.profileId === T3_CHROME_BROWSER_PROFILE_ID;
-      const runtime = t3Chrome ? "server" : input.runtime;
+      const runtime = input.runtime;
       // Persisted client surfaces must not bind to a different tab after a server restart.
       const tabId = `${newPreviewTabId()}${runtime === "server" ? `_${serverEpoch}` : ""}`;
       const updatedAt = yield* currentIsoTimestamp;
@@ -210,7 +206,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         viewport: input.viewport ?? FILL_PREVIEW_VIEWPORT,
         ...(input.profileId === undefined ? {} : { profileId: input.profileId }),
         ...(runtime === undefined ? {} : { runtime }),
-        ...(t3Chrome ? { headless: true } : {}),
         ...(input.colorScheme === undefined ? {} : { colorScheme: input.colorScheme }),
         ...(input.zoomFactor === undefined ? {} : { zoomFactor: input.zoomFactor }),
         ...(runtime === "server" && input.automationOwner !== undefined
@@ -389,12 +384,11 @@ export const make = Effect.gen(function* PreviewManagerMake() {
             updatedAt,
           };
           const request =
-            input.hardReload || input.clear || input.focus
+            input.hardReload || input.clear
               ? {
                   request: {
                     ...(input.hardReload ? { hardReload: true } : {}),
                     ...(input.clear ? { clear: input.clear } : {}),
-                    ...(input.focus ? { focus: true } : {}),
                   },
                 }
               : {};

@@ -1,11 +1,11 @@
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Owns Playwright resources and their idle timer outside the Effect runtime.
-import { INCOGNITO_BROWSER_PROFILE_ID, T3_CHROME_BROWSER_PROFILE_ID } from "@t3tools/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts";
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import type { Browser, BrowserContext, BrowserType, CDPSession, Page } from "playwright-core";
+import type { Browser, BrowserContext, BrowserType, CDPSession } from "playwright-core";
 
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
 
@@ -54,8 +54,6 @@ const stubWorkerBadges = (client: Browser | BrowserContext) => {
 interface Options {
   readonly profilesDir: string;
   readonly executable: () => Promise<string>;
-  /** The full Chrome build that runs as the headed T3 Chrome window. */
-  readonly t3ChromeExecutable: () => Promise<string>;
   /**
    * A path that starts `executable`, such as one that moves Chrome out of the server's cgroup.
    * Released after the whole launch call, since Playwright retries the same path after a glibc race.
@@ -66,11 +64,7 @@ interface Options {
   readonly diagnose?: (executable: string, cause: unknown) => Promise<unknown>;
   readonly env?: NodeJS.ProcessEnv;
   /** Names Chrome in the browser's own user agent, which is all a service worker ever sends. */
-  readonly chrome: {
-    readonly version: string;
-    readonly platform: NodeJS.Platform;
-    readonly arch: string;
-  };
+  readonly chrome: { readonly version: string; readonly platform: NodeJS.Platform };
   /** Closes the shared browser once it has held no context for this long. */
   readonly idleBrowserMs?: number;
   readonly onContextClose?: (context: BrowserContext) => void;
@@ -92,19 +86,6 @@ const UA_SYSTEMS: Partial<Record<NodeJS.Platform, string>> = {
 };
 
 const chromeToken = (major: string) => `Chrome/${major}.0.0.0`;
-
-// Playwright's automation defaults; without them T3 Chrome keeps the user's extensions,
-// component updates, Safe Browsing and popup blocker.
-const T3_CHROME_IGNORED_ARGS = [
-  "--enable-automation",
-  "--disable-extensions",
-  "--disable-component-extensions-with-background-pages",
-  "--disable-background-networking",
-  "--disable-component-update",
-  "--disable-client-side-phishing-detection",
-  "--disable-popup-blocking",
-];
-const T3_CHROME_NEW_TAB_TIMEOUT_MS = 10_000;
 
 const chromeUserAgent = (chrome: Options["chrome"]) => {
   const major = /^\d+/.exec(chrome.version)?.[0];
@@ -158,7 +139,6 @@ export class ServerBrowserContexts {
   private readonly options: Options;
   private readonly contexts = new Map<string, Promise<BrowserContext>>();
   private readonly clearing = new Map<string, Promise<void>>();
-  private readonly startPages = new WeakMap<BrowserContext, Page>();
   private browser: Promise<Browser> | undefined;
   private closing: Promise<void> | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -278,10 +258,7 @@ export class ServerBrowserContexts {
           if (this.contexts.get(key) === pending) this.contexts.delete(key);
           this.options.onContextClose?.(context);
         });
-        // T3 Chrome's pages are the user's: restored tabs, and the blank one its first tab takes.
-        if (profileId !== T3_CHROME_BROWSER_PROFILE_ID) {
-          for (const page of context.pages()) await page.close().catch(constVoid);
-        }
+        for (const page of context.pages()) await page.close().catch(constVoid);
         if (this.closing) {
           await context.close().catch(constVoid);
           throw new Error("The preview browser is closed.");
@@ -302,7 +279,6 @@ export class ServerBrowserContexts {
     }
     const directory = this.profileDirectory(profileId);
     await this.fs().mkdir(directory, { recursive: true });
-    if (profileId === T3_CHROME_BROWSER_PROFILE_ID) return this.launchT3Chrome(directory);
     const { executable, ...options } = await this.launchOptions();
     const chromium = this.chromium();
     const context = await this.launch(executable, (executablePath) =>
@@ -314,93 +290,6 @@ export class ServerBrowserContexts {
     );
     stubWorkerBadges(context);
     return context;
-  }
-
-  // A headed Chrome the user also drives by hand, so nothing is emulated: its window sizes
-  // the pages, and they follow the system's appearance instead of Playwright's fixed defaults.
-  private async launchT3Chrome(directory: string) {
-    const executable = await this.options.t3ChromeExecutable();
-    const env = this.options.env ?? process.env;
-    const chromium = this.chromium();
-    const context = await this.launch(executable, (executablePath) =>
-      chromium.launchPersistentContext(directory, {
-        executablePath,
-        env,
-        headless: false,
-        viewport: null,
-        colorScheme: null,
-        reducedMotion: null,
-        forcedColors: null,
-        contrast: null,
-        chromiumSandbox: !sandboxDisabled(env),
-        ignoreDefaultArgs: T3_CHROME_IGNORED_ARGS,
-        // The server stopping kills Chrome, which would greet the user with "Restore pages?".
-        args: ["--disable-blink-features=AutomationControlled", "--hide-crash-restore-bubble"],
-      }),
-    );
-    // Playwright saves downloads under random names in a folder it deletes; Chrome keeps its own.
-    await context
-      .browser()
-      ?.newBrowserCDPSession()
-      .then((browser) => browser.send("Browser.setDownloadBehavior", { behavior: "default" }))
-      .catch(constVoid);
-    // The real build's client hints name only Chromium. The override ends with its session,
-    // so each page's session stays open, tabs the user opens by hand included.
-    const present = (page: Page) =>
-      void context
-        .newCDPSession(page)
-        .then((cdp) => presentAsChrome(cdp, this.options.chrome))
-        .catch(constVoid);
-    context.on("page", present);
-    const pages = context.pages();
-    for (const page of pages) present(page);
-    const startPage = pages.find((page) => page.url() === "about:blank");
-    if (startPage) this.startPages.set(context, startPage);
-    return context;
-  }
-
-  /**
-   * The page for a new T3 Chrome tab. The first takes over the blank tab the window opened
-   * with, while it is still open and blank, so no stray tab stays behind. Later ones open in
-   * the background: Playwright's newPage raises the window over whatever the user is doing.
-   */
-  async t3ChromePage(context: BrowserContext): Promise<Page> {
-    const start = this.startPages.get(context);
-    this.startPages.delete(context);
-    if (start && !start.isClosed() && start.url() === "about:blank") return start;
-    const browser = await context.browser()?.newBrowserCDPSession();
-    if (!browser) return context.newPage();
-    const opened = Promise.withResolvers<Page>();
-    let targetId: string | undefined;
-    const early: Array<Page> = [];
-    // Tabs the user or a site opens fire the same event, so the page is matched by its target.
-    const match = (page: Page) =>
-      void context
-        .newCDPSession(page)
-        .then(async (cdp) => {
-          const { targetInfo } = await cdp.send("Target.getTargetInfo");
-          await cdp.detach().catch(constVoid);
-          if (targetInfo.targetId === targetId) opened.resolve(page);
-        })
-        .catch(constVoid);
-    const onPage = (page: Page) => (targetId === undefined ? early.push(page) : match(page));
-    context.on("page", onPage);
-    const timer = setTimeout(
-      () => opened.reject(new Error("T3 Chrome did not open the tab.")),
-      T3_CHROME_NEW_TAB_TIMEOUT_MS,
-    );
-    try {
-      ({ targetId } = await browser.send("Target.createTarget", {
-        url: "about:blank",
-        background: true,
-      }));
-      for (const page of early) match(page);
-      return await opened.promise;
-    } finally {
-      clearTimeout(timer);
-      context.off("page", onPage);
-      await browser.detach().catch(constVoid);
-    }
   }
 
   private profileDirectory(profileId: string) {
@@ -437,9 +326,7 @@ export class ServerBrowserContexts {
   }
 
   async clearProfile(profileId: string) {
-    // T3 Chrome holds the user's sign-ins and extensions, which they manage in Chrome itself.
-    if (profileId === INCOGNITO_BROWSER_PROFILE_ID || profileId === T3_CHROME_BROWSER_PROFILE_ID)
-      return;
+    if (profileId === INCOGNITO_BROWSER_PROFILE_ID) return;
     const key = JSON.stringify([profileId, null]);
     const existing = this.clearing.get(key);
     if (existing) return existing;

@@ -27,13 +27,10 @@ export type BrowserProfile = typeof BrowserProfile.Type;
 
 export const DEFAULT_BROWSER_PROFILE_ID: BrowserProfileId = "default";
 export const INCOGNITO_BROWSER_PROFILE_ID: BrowserProfileId = "incognito";
-/** Its tabs live in the real Chrome window the server launches, never in a desktop webview. */
-export const T3_CHROME_BROWSER_PROFILE_ID: BrowserProfileId = "t3-chrome";
 
 export const BUILT_IN_BROWSER_PROFILES: ReadonlyArray<BrowserProfile> = [
   { id: DEFAULT_BROWSER_PROFILE_ID, name: "Default", kind: "persistent" },
   { id: INCOGNITO_BROWSER_PROFILE_ID, name: "Incognito", kind: "incognito" },
-  { id: T3_CHROME_BROWSER_PROFILE_ID, name: "T3 Chrome", kind: "persistent" },
 ];
 
 export function isBuiltInBrowserProfileId(id: string): boolean {
