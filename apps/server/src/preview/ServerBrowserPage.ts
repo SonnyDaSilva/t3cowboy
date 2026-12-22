@@ -1101,6 +1101,27 @@ const guardTyping = (target: FocusCandidate | null, timeout: number) => {
   };
 };
 
+/** The document a login field is in, which decides whose login it may get. */
+export const loginFieldUrl = async (
+  page: Page,
+  input: { readonly locator: string; readonly field: string },
+) => {
+  const locator = targetLocator(page, input)!;
+  await using field = await locator.elementHandle({ timeout: DEFAULT_TIMEOUT_MS });
+  const target = await field?.evaluate((element) => ({
+    url: element.ownerDocument.location.href,
+    password: element.matches("input[type=password]"),
+  }));
+  // Snapshots hide only password fields, so a password typed anywhere else would be readable.
+  if (!target || (input.field === "password" && !target.password)) {
+    throw new ServerBrowserOperationError({
+      tag: "PreviewAutomationTargetNotEditableError",
+      message: "The target is not a password field, so no password was typed.",
+    });
+  }
+  return target.url;
+};
+
 export const type = async (page: Page, input: PreviewAutomationTypeInput) => {
   // One deadline across steps keeps the reply inside the broker's grace; Playwright reads 0 as none.
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS;

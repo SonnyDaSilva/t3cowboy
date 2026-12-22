@@ -113,6 +113,9 @@ const invokeTargeted = <A extends object>(
   );
 };
 
+/** Leaves the user time to answer Touch ID, twice for a one-time code. */
+const LOGIN_TIMEOUT_MS = 110_000;
+
 const decodeActInput = Record.map(PreviewAutomationActInputs, (schema) =>
   Schema.decodeUnknownEffect(schema),
 );
@@ -253,7 +256,11 @@ const handlers = {
         invokeTargeted<object>(
           action,
           decoded,
-          "timeoutMs" in decoded ? decoded.timeoutMs : undefined,
+          action === "login"
+            ? LOGIN_TIMEOUT_MS
+            : "timeoutMs" in decoded
+              ? decoded.timeoutMs
+              : undefined,
         ),
       ),
     ),

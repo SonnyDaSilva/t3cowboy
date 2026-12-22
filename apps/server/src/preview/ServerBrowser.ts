@@ -28,6 +28,7 @@ import {
   type PreviewAutomationNavigateInput,
   type PreviewAutomationNetworkEntry,
   type PreviewAutomationOpenInput,
+  type PreviewAutomationLoginInput,
   type PreviewAutomationPressInput,
   type PreviewAutomationRequest,
   type PreviewAutomationResizeInput,
@@ -93,6 +94,8 @@ import * as PreviewAutomationBroker from "../mcp/PreviewAutomationBroker.ts";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 import * as PreviewAgentActivity from "./PreviewAgentActivity.ts";
 import * as PreviewManager from "./Manager.ts";
+import * as DashlaneLogin from "./DashlaneLogin.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
@@ -802,6 +805,7 @@ const make = Effect.gen(function* () {
   const runPromise = Effect.runPromiseWith(yield* Effect.context<never>());
   const runSyncExit = Effect.runSyncExitWith(yield* Effect.context<never>());
   const launchServices = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner>();
+  const processRunner = yield* ProcessRunner.make();
   // sudo resets the environment, so the command has to name this server's home.
   const setupCommand = yield* resolveRootCliCommand(PreviewBrowserHost.SETUP_SUBCOMMAND, [
     "--base-dir",
@@ -3445,6 +3449,25 @@ const make = Effect.gen(function* () {
           timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
         };
         return recordAction(tab, "type", () => ServerBrowserPage.type(tab.page, typeInput));
+      }
+      case "login": {
+        const { locator, field, account } = input as PreviewAutomationLoginInput;
+        const siteOfField = async () =>
+          DashlaneLogin.loginSiteOf(
+            await ServerBrowserPage.loginFieldUrl(tab.page, { locator, field }),
+          );
+        return recordAction(tab, "login", async () => {
+          const site = await siteOfField();
+          if (site === null) throw new Error("Logins are only typed into https websites.");
+          const text = await runPromise(
+            DashlaneLogin.readLogin(processRunner, { site, field, account }),
+          );
+          // The page can navigate while the user answers Touch ID.
+          if ((await siteOfField()) !== site) {
+            throw new Error("The page moved to another site, so no login was typed.");
+          }
+          await ServerBrowserPage.type(tab.page, { locator, text, clear: true });
+        });
       }
       case "press":
         return recordAction(tab, "press", () =>
