@@ -127,7 +127,7 @@ export type BrowserDefaultSettings = Pick<
   | "browserRecordingFrameRate"
   | "browserRecordingShowKeyPresses"
   | "browserRecordingShowMousePresses"
-  | "browserLinkTarget"
+  | "linkOpenTarget"
   | "browserSearchEngine"
   | "browserCustomSearchUrl"
   | "browserAutoShowFloatingPreview"
@@ -168,7 +168,7 @@ export function getChangedBrowserSettingLabels(
       : []),
     ...(settings.browserRecordingShowKeyPresses ? [resolve(msg("Recording key presses"))] : []),
     ...(settings.browserRecordingShowMousePresses ? [resolve(msg("Recording mouse presses"))] : []),
-    ...(settings.browserLinkTarget !== DEFAULT_UNIFIED_SETTINGS.browserLinkTarget
+    ...(settings.linkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.linkOpenTarget
       ? [resolve(msg("Open links in"))]
       : []),
     ...(settings.browserSearchEngine !== DEFAULT_UNIFIED_SETTINGS.browserSearchEngine ||

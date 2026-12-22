@@ -474,7 +474,9 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
 
-  browserLinkTarget: BrowserLinkTarget.pipe(
+  // Was `browserLinkTarget`. Clients save every default, so files hold its old "system" default
+  // whether or not the user chose it; the new key lets the "app" default reach them.
+  linkOpenTarget: BrowserLinkTarget.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_BROWSER_LINK_TARGET)),
   ),
 

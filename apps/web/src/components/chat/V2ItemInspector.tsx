@@ -299,7 +299,7 @@ function WebSearchResultLink(props: {
 }) {
   const openLink = useOpenLink(props.threadRef);
   // Subscribe so the synchronous _blank decision sees hydrated settings, as ChatMarkdown does.
-  const linkTargetPreference = useClientSettings((settings) => settings.browserLinkTarget);
+  const linkTargetPreference = useClientSettings((settings) => settings.linkOpenTarget);
   return (
     <a
       href={props.href}

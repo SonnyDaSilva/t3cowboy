@@ -42,7 +42,7 @@ export function resolveLinkTarget(input: ResolveLinkTargetInput): BrowserLinkTar
 /** Before hydration, the default "app" would ignore a saved "system" link target. */
 export async function resolveBrowserLinkTargetPreference(): Promise<BrowserLinkTarget> {
   await ensureClientSettingsHydrated();
-  return getClientSettings().browserLinkTarget;
+  return getClientSettings().linkOpenTarget;
 }
 
 export function canOpenLinksInApp(threadRef: ScopedThreadRef | null | undefined): boolean {

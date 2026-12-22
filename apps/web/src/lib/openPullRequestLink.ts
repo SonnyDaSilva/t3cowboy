@@ -99,7 +99,7 @@ export function useOpenChangeRequestLink(
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const openInApp = useClientSettings((settings) => settings.pullRequestLinksOpenInApp);
   const ignoreWhitespace = useClientSettings((settings) => settings.diffIgnoreWhitespace);
-  const browserLinkTarget = useClientSettings((settings) => settings.browserLinkTarget);
+  const linkOpenTarget = useClientSettings((settings) => settings.linkOpenTarget);
   const readDiffPreview = useAtomQueryRunner(reviewEnvironment.diffPreview, {
     reportFailure: false,
     refresh: true,
@@ -249,7 +249,7 @@ export function useOpenChangeRequestLink(
           // A popup opened after the lookup has lost the click's activation, so browsers block it.
           if (
             window.desktopBridge === undefined &&
-            (browserLinkTarget !== "app" || !canOpenLinksInApp(resolvedThreadRef))
+            (linkOpenTarget !== "app" || !canOpenLinksInApp(resolvedThreadRef))
           ) {
             const toastId = toastManager.add(
               stackedThreadToast({

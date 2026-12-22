@@ -698,7 +698,7 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
-  const linkTarget = useClientSettings((settings) => settings.browserLinkTarget);
+  const linkTarget = useClientSettings((settings) => settings.linkOpenTarget);
   const updateSettings = useUpdateScopedSettings();
 
   return (
@@ -710,7 +710,7 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
         !disabled && linkTarget !== DEFAULT_BROWSER_LINK_TARGET ? (
           <SettingResetButton
             ariaLabel={gt`Reset link target to default`}
-            onClick={() => updateSettings({ browserLinkTarget: DEFAULT_BROWSER_LINK_TARGET })}
+            onClick={() => updateSettings({ linkOpenTarget: DEFAULT_BROWSER_LINK_TARGET })}
           />
         ) : null
       }
@@ -720,7 +720,7 @@ function BrowserLinkTargetSetting({ disabled }: { readonly disabled: boolean }) 
           value={linkTarget}
           onValueChange={(value) => {
             if (value === "system" || value === "app") {
-              updateSettings({ browserLinkTarget: value });
+              updateSettings({ linkOpenTarget: value });
             }
           }}
         >
