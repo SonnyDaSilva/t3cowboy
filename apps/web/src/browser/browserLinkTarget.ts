@@ -6,6 +6,7 @@ import {
 
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
 import { readEnvironmentScope } from "~/state/session";
+import { isThreadPoppedOut } from "~/threadPopoutStore";
 import { isPreviewAvailableFor } from "./previewRuntime";
 import { isWebUrl } from "./webUrl";
 
@@ -45,9 +46,11 @@ export async function resolveBrowserLinkTargetPreference(): Promise<BrowserLinkT
   return getClientSettings().linkOpenTarget;
 }
 
+/** A thread pop-out cannot show a tab the desktop app hosts, so its links use the system browser. */
 export function canOpenLinksInApp(threadRef: ScopedThreadRef | null | undefined): boolean {
   return (
     threadRef != null &&
+    !isThreadPoppedOut(threadRef) &&
     readEnvironmentScope(threadRef.environmentId, AuthPreviewOperateScope) &&
     isPreviewAvailableFor(threadRef.environmentId)
   );

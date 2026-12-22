@@ -9,6 +9,7 @@ import { isPreviewAvailableFor, previewRuntimeFor } from "~/browser/previewRunti
 import { recordVisitForThread } from "~/browserHistoryStore";
 import { applyPreviewServerSnapshot } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { isThreadPoppedOut } from "~/threadPopoutStore";
 
 const terminalLinkErrorContext = {
   environmentId: Schema.String,
@@ -39,6 +40,7 @@ export async function openTerminalLinkInPreview<E>(
 ): Promise<void> {
   const supportsPreview =
     !input.forceBrowser &&
+    !isThreadPoppedOut(input.threadRef) &&
     isWebUrl(input.url) &&
     isPreviewAvailableFor(input.threadRef.environmentId) &&
     input.threadRef.threadId.length > 0 &&
