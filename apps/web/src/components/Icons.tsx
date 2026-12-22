@@ -2,6 +2,23 @@ import React, { type ReactNode, type SVGProps, useId } from "react";
 import { cn } from "~/lib/utils";
 export type Icon = React.FC<SVGProps<SVGSVGElement>>;
 
+/** The app icon's artwork, in its 1024px coordinates. */
+export const CowboyLogo: Icon = (props) => (
+  <svg aria-label="T3" role="img" viewBox="70 69 879 820" {...props}>
+    <g fill="#ffd103">
+      <path
+        d="M307 314C322 232 366 69 430 69C462 69 485 96 513 96C541 96 566 69 600 69C662 69 700 232 714 314L710 318Q512 288 311 318ZM512 132L493 179L445 185L481 217L470 269L512 243L554 269L543 217L580 185L531 179Z"
+        fillRule="evenodd"
+      />
+      <path d="M194 510C110 475 70 420 70 355C70 295 110 251 163 251C235 251 290 310 340 345C370 366 395 376 427 379C395 373 370 360 351 345Q512 325 671 345C650 362 630 373 598 379C640 378 668 360 700 335C750 295 795 251 858 251C910 251 949 295 949 355C949 420 905 475 825 510V440C825 415 810 407 775 407C720 407 660 419 512 419C360 419 300 407 240 407C208 407 194 415 194 440Z" />
+    </g>
+    <path
+      d="M217 447H535V550H436V884H321V550H217ZM555 447H801V540L717 614C770 625 807 675 807 735C807 825 735 889 643 889C550 889 482 820 482 728H586C588 760 610 780 639 780C668 780 692 760 692 728C692 695 668 678 635 678C618 678 600 680 588 684V614L661 549H555Z"
+      fill="currentColor"
+    />
+  </svg>
+);
+
 export const UltrafastIcon: Icon = (props) => (
   <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
     <path d="m17 2-10 12h7l-1 8 10-12h-7l1-8Z" opacity="0.4" />
