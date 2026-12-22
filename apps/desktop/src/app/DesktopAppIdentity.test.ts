@@ -178,7 +178,7 @@ describe("DesktopAppIdentity", () => {
           assert.isDefined(runtimeName);
           assert.equal(runtimeName, `T3 Cowboy ${stage}`);
           assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `T3 Cowboy (${stage})`);
+          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "T3 Cowboy");
         }),
         { calls, environment },
       );
