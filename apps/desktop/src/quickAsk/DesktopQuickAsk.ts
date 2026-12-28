@@ -19,6 +19,7 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { QUICK_ASK_EVENT_CHANNEL } from "../ipc/channels.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import { isSameOriginRendererNavigation } from "../window/DesktopWindow.ts";
+import { attachMacGlass, type MacGlass, type MacGlassShape } from "./MacGlass.ts";
 
 const QUICK_ASK_ACCELERATOR = "Alt+Space";
 const QUICK_ASK_WIDTH = 720;
@@ -53,6 +54,9 @@ const make = Effect.gen(function* () {
   let expanded = false;
   /** The conversation's height, kept from the last time it was dragged. */
   let expandedHeight = QUICK_ASK_EXPANDED_HEIGHT;
+  let glass: MacGlass | null = null;
+  /** The page can report its shape before the glass is attached. */
+  let glassShape: MacGlassShape | null = null;
 
   const liveWindow = () => (window !== null && !window.isDestroyed() ? window : null);
 
@@ -127,11 +131,29 @@ const make = Effect.gen(function* () {
       event.preventDefault();
     });
     expanded = false;
+    glass = null;
+    glassShape = null;
     created.once("closed", () => {
-      if (window === created) window = null;
+      if (window !== created) return;
+      window = null;
+      glass = null;
     });
     void created.loadURL(`${applicationUrl}#/quick-ask`).catch(() => undefined);
     window = created;
+    if (environment.platform === "darwin") {
+      yield* Effect.promise(() => attachMacGlass(created)).pipe(
+        Effect.tap((attached) =>
+          Effect.sync(() => {
+            if (window !== created) return;
+            glass = attached;
+            if (glassShape !== null) attached.setShape(glassShape);
+          }),
+        ),
+        Effect.catchDefect((error) =>
+          Effect.logWarning("Could not blur behind the quick ask window.", { error }),
+        ),
+      );
+    }
     return created;
   });
 
@@ -199,18 +221,26 @@ const make = Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ mode: layout.mode });
       const target = liveWindow();
       if (target === null) return;
+      const shape = {
+        margin: layout.margin,
+        radius: layout.radius,
+        height: layout.mode === "pill" ? layout.surfaceHeight : null,
+      };
+      glassShape = shape;
       // Between pill and conversation the bottom edge stays put, so the conversation's composer
       // opens where the pill was and folds back into it.
       if (layout.mode === "expanded") {
         if (expanded) return;
         expanded = true;
         setHeight(target, expandedHeight, "bottom");
+        glass?.setShape(shape);
         return;
       }
       const collapsing = expanded;
       if (collapsing) expandedHeight = target.getBounds().height;
       expanded = false;
       setHeight(target, layout.height, collapsing ? "bottom" : "top");
+      glass?.setShape(shape);
     }),
     resize: Effect.fn("desktop.quickAsk.resize")(function* (bounds) {
       yield* Effect.annotateCurrentSpan({ width: bounds.width, height: bounds.height });

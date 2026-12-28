@@ -240,10 +240,21 @@ export type DesktopSnapShotEvent = typeof DesktopSnapShotEvent.Type;
 export const DesktopQuickAskEvent = Schema.Literals(["shown", "new", "history"]);
 export type DesktopQuickAskEvent = typeof DesktopQuickAskEvent.Type;
 
-/** The pill fits its content; the conversation keeps the size it was last dragged to. */
+/** The rounded surface the page draws, inset by `margin`: macOS blurs what is behind it. */
+const DesktopQuickAskGlass = { margin: Schema.Finite, radius: Schema.Finite };
+
+/**
+ * The pill fits its content; the conversation keeps the size it was last dragged to. An open model
+ * picker makes the window taller than the pill's own surface, which stays at the top.
+ */
 export const DesktopQuickAskLayout = Schema.Union([
-  Schema.Struct({ mode: Schema.Literal("pill"), height: Schema.Finite }),
-  Schema.Struct({ mode: Schema.Literal("expanded") }),
+  Schema.Struct({
+    mode: Schema.Literal("pill"),
+    height: Schema.Finite,
+    surfaceHeight: Schema.Finite,
+    ...DesktopQuickAskGlass,
+  }),
+  Schema.Struct({ mode: Schema.Literal("expanded"), ...DesktopQuickAskGlass }),
 ]);
 export type DesktopQuickAskLayout = typeof DesktopQuickAskLayout.Type;
 

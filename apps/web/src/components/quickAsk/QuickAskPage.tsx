@@ -6,15 +6,11 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ScopedThreadRef,
-  ThreadId,
-  UploadChatAttachment,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { isMacPlatform } from "@t3tools/shared/keybindingMatching";
 import { createModelSelection } from "@t3tools/shared/model";
-import { useGT, useMessages } from "gt-react";
+import * as Option from "effect/Option";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   ArrowUpIcon,
   HistoryIcon,
@@ -34,7 +30,6 @@ import {
 import { ComposerHandleContext } from "../../composerHandleContext";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
-import { readFileAsDataUrl } from "../../lib/imageCompression";
 import { observeResize } from "../../lib/observeResize";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import { cn, newMessageId, newThreadId } from "../../lib/utils";
@@ -42,6 +37,7 @@ import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useQuietThreadShell, useQuietThreadShells } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
+import { usePreparedConnection } from "../../state/session";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useEnvironmentShellHasSnapshot } from "../../state/shell";
 import { threadEnvironment } from "../../state/threads";
@@ -50,9 +46,18 @@ import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import ChatView from "../ChatView";
 import { BackgroundThreadContext } from "../chat/backgroundThread";
+import {
+  clipboardHtmlImageContent,
+  environmentFileAttachmentBytes,
+  fileAttachmentStagingLimit,
+  shouldHandleComposerAttachmentPaste,
+} from "../chat/composerAttachmentFiles";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { scheduledTaskDefaultModel } from "../settings/scheduledTasksSettings.logic";
 import { Button } from "../ui/button";
+import { QuickAskAttachments } from "./QuickAskAttachments";
+import { useQuickAskDraft, type QuickAskDraft } from "./useQuickAskDraft";
 
 /** Transparent margin around the surface, where its shadow is drawn. */
 const WINDOW_MARGIN = 12;
@@ -60,11 +65,6 @@ const WINDOW_MARGIN = 12;
 const PICKER_WINDOW_HEIGHT = 480;
 const MIN_WINDOW_WIDTH = 400;
 const MIN_EXPANDED_WINDOW_HEIGHT = 320;
-
-interface StagedImage {
-  readonly key: string;
-  readonly attachment: UploadChatAttachment;
-}
 
 function focusConversationComposer() {
   document.querySelector<HTMLElement>('[data-side-chat-pane] [contenteditable="true"]')?.focus();
@@ -79,24 +79,27 @@ function useQuickAskWindowLayout(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- resizes the desktop window, which lives outside React, to fit the pill
   useEffect(() => {
     const bridge = window.desktopBridge;
-    if (!bridge) return;
-    if (expanded) {
-      void bridge.setQuickAskLayout({ mode: "expanded" });
-      return;
-    }
-    if (pickerOpen) {
-      void bridge.setQuickAskLayout({ mode: "pill", height: PICKER_WINDOW_HEIGHT });
-      return;
-    }
     const surface = surfaceRef.current;
-    if (!surface) return;
-    const report = () =>
-      void bridge.setQuickAskLayout({
-        mode: "pill",
-        height: surface.offsetHeight + WINDOW_MARGIN * 2,
-      });
+    if (!bridge || !surface) return;
+    const report = () => {
+      const glass = {
+        margin: WINDOW_MARGIN,
+        radius: Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0,
+      };
+      const surfaceHeight = surface.offsetHeight;
+      void bridge.setQuickAskLayout(
+        expanded
+          ? { mode: "expanded", ...glass }
+          : {
+              mode: "pill",
+              height: pickerOpen ? PICKER_WINDOW_HEIGHT : surfaceHeight + WINDOW_MARGIN * 2,
+              surfaceHeight,
+              ...glass,
+            },
+      );
+    };
     report();
-    return observeResize(surface, report);
+    return expanded ? undefined : observeResize(surface, report);
   }, [expanded, pickerOpen, surfaceRef]);
 }
 
@@ -183,10 +186,13 @@ export function QuickAskPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   // Held here so the model chosen for one question is still chosen for the next.
   const [pickedModel, setPickedModel] = useState<ModelSelection | null>(null);
+  const draft = useQuickAskDraft();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const pillInputRef = useRef<HTMLTextAreaElement>(null);
   const expanded = historyOpen || threadId !== null;
   const inDesktopWindow = window.desktopBridge !== undefined;
+  // Only macOS blurs what is behind the window; see-through without a blur is hard to read.
+  const glass = inDesktopWindow && isMacPlatform(navigator.platform);
   useQuickAskWindowLayout(surfaceRef, expanded, pickerOpen);
 
   const startNew = () => {
@@ -241,7 +247,10 @@ export function QuickAskPage() {
       <div
         ref={surfaceRef}
         className={cn(
-          "flex min-h-0 flex-col overflow-hidden border border-border bg-background text-foreground shadow-lg",
+          "flex min-h-0 flex-col overflow-hidden border text-foreground shadow-lg",
+          glass
+            ? "border-foreground/12 bg-background/80 inset-shadow-control-highlight [@media(prefers-reduced-transparency:reduce)]:bg-background"
+            : "border-border bg-background",
           expanded ? "flex-1 rounded-2xl" : "rounded-4xl",
         )}
       >
@@ -302,10 +311,15 @@ export function QuickAskPage() {
             }}
           />
         ) : threadRef !== null ? (
-          <QuickAskConversation key={threadRef.threadId} threadRef={threadRef} />
+          <QuickAskConversation
+            key={threadRef.threadId}
+            threadRef={threadRef}
+            transparent={glass}
+          />
         ) : (
           <QuickAskPill
             environmentId={environmentId}
+            draft={draft}
             inputRef={pillInputRef}
             picked={pickedModel}
             onPick={setPickedModel}
@@ -331,6 +345,7 @@ function QuickAskTitle({ threadRef }: { readonly threadRef: ScopedThreadRef | nu
 
 function QuickAskPill({
   environmentId,
+  draft,
   inputRef,
   picked,
   onPick,
@@ -339,6 +354,7 @@ function QuickAskPill({
   onStarted,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly draft: QuickAskDraft;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
   readonly picked: ModelSelection | null;
   readonly onPick: (selection: ModelSelection) => void;
@@ -355,12 +371,11 @@ function QuickAskPill({
   const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
     reportFailure: false,
   });
-  const [text, setText] = useState("");
-  const [images, setImages] = useState<ReadonlyArray<StagedImage>>([]);
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { text, attachments, sending, setSending, error, setError } = draft;
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const connection = Option.getOrNull(usePreparedConnection(environmentId));
+  const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nextImageKey = useRef(0);
 
   const instanceEntries = providerInstanceEntriesFor(providers, settings, null);
   const modelSelection =
@@ -375,26 +390,27 @@ function QuickAskPill({
     modelSelection?.model,
   );
 
-  const addImages = async (files: ReadonlyArray<File>) => {
-    const added = await Promise.all(
-      files
-        .filter((file) => file.type.startsWith("image/"))
-        .map(async (file): Promise<StagedImage> => ({
-          key: `image-${nextImageKey.current++}`,
-          attachment: {
-            type: "image",
-            name: file.name || "image",
-            mimeType: file.type,
-            sizeBytes: file.size,
-            dataUrl: await readFileAsDataUrl(file),
-          },
-        })),
-    );
-    if (added.length > 0) setImages((current) => [...current, ...added]);
-  };
+  const addFiles = (files: ReadonlyArray<File>) =>
+    void draft.addFiles({
+      environmentId,
+      files,
+      maxFileBytes: fileAttachmentStagingLimit({
+        attachmentUploadsCapabilityKnown: serverConfig !== null,
+        supportsAttachmentUploads: serverConfig !== null,
+        maxFileAttachmentBytes: environmentFileAttachmentBytes(serverConfig, connection),
+      }),
+    });
+  const dropHandlers = makeWorkspaceFileDropHandlers({
+    setDragActive,
+    addFiles,
+    addFolders: () => setError(gt`Folders can’t be attached to a quick ask.`),
+  });
 
   const canSend =
-    !sending && modelSelection !== null && (text.trim().length > 0 || images.length > 0);
+    !sending &&
+    !draft.preparing &&
+    modelSelection !== null &&
+    (text.trim().length > 0 || attachments.length > 0);
   const send = async () => {
     if (!canSend || modelSelection === null) return;
     setSending(true);
@@ -404,15 +420,20 @@ function QuickAskPill({
       setSending(false);
       return;
     }
-    const attachments = images.map((image) => image.attachment);
+    const uploaded = await draft.uploadAttachments(environmentId);
+    if (uploaded === null) {
+      setSending(false);
+      setError(m(msg("Retry or remove failed uploads before sending.")));
+      return;
+    }
     const threadId = newThreadId();
     const createdAt = new Date().toISOString();
-    const title = deriveThreadTitleSeed({ text, attachments }, m);
+    const title = deriveThreadTitleSeed({ text, attachments: uploaded }, m);
     const turn = await startThreadTurn({
       environmentId,
       input: {
         threadId,
-        message: { messageId: newMessageId(), role: "user", text, attachments },
+        message: { messageId: newMessageId(), role: "user", text, attachments: uploaded },
         modelSelection,
         titleSeed: title,
         runtimeMode: settings.defaultRuntimeMode,
@@ -442,45 +463,33 @@ function QuickAskPill({
       }
       return;
     }
-    setText("");
-    setImages([]);
+    draft.clear();
     onStarted(threadId);
   };
 
   return (
-    <div className="drag-region flex flex-col gap-2 px-3 py-2.5">
-      {images.length > 0 ? (
-        <ul className="flex flex-wrap gap-2 px-1 pt-1">
-          {images.map((image) => (
-            <li key={image.key} className="relative">
-              <img
-                src={image.attachment.dataUrl}
-                alt={image.attachment.name}
-                className="size-14 rounded-lg border border-border object-cover"
-              />
-              <button
-                type="button"
-                aria-label={gt`Remove ${{ name: image.attachment.name }}`}
-                className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-border bg-background text-muted-foreground hover:text-foreground"
-                onClick={() =>
-                  setImages((current) => current.filter((entry) => entry.key !== image.key))
-                }
-              >
-                <XIcon className="size-3" />
-              </button>
-            </li>
-          ))}
-        </ul>
+    <div
+      className={cn(
+        "drag-region flex flex-col gap-2 rounded-[inherit] px-3 py-2.5",
+        dragActive && "bg-primary/10 ring-2 ring-primary/60 ring-inset",
+      )}
+      {...dropHandlers}
+    >
+      {attachments.length > 0 ? (
+        <QuickAskAttachments
+          attachments={attachments}
+          disabled={sending}
+          onRemove={draft.removeAttachment}
+        />
       ) : null}
       <div className="flex items-end gap-1.5">
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
           multiple
           hidden
           onChange={(event) => {
-            void addImages([...(event.target.files ?? [])]);
+            addFiles([...(event.target.files ?? [])]);
             event.target.value = "";
           }}
         />
@@ -488,8 +497,9 @@ function QuickAskPill({
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={gt`Attach images`}
-          title={gt`Attach images`}
+          aria-label={gt`Attach files`}
+          title={gt`Attach files`}
+          disabled={sending}
           onClick={() => fileInputRef.current?.click()}
         >
           <PaperclipIcon />
@@ -502,13 +512,19 @@ function QuickAskPill({
           placeholder={gt`Ask anything`}
           aria-label={gt`Question`}
           className="max-h-40 min-h-8 flex-1 resize-none self-center bg-transparent py-1 text-sm leading-6 outline-none [field-sizing:content] placeholder:text-muted-foreground"
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => draft.setText(event.target.value)}
           onPaste={(event) => {
             const files = [...event.clipboardData.files];
-            if (files.some((file) => file.type.startsWith("image/"))) {
-              event.preventDefault();
-              void addImages(files);
-            }
+            const handled = shouldHandleComposerAttachmentPaste({
+              files,
+              plainText: event.clipboardData.getData("text/plain"),
+              htmlIsOnlyImage:
+                clipboardHtmlImageContent(event.clipboardData.getData("text/html")) ===
+                "only-image",
+            });
+            if (!handled) return;
+            event.preventDefault();
+            addFiles(files);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -568,13 +584,20 @@ function QuickAskPill({
   );
 }
 
-function QuickAskConversation({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+function QuickAskConversation({
+  threadRef,
+  transparent,
+}: {
+  readonly threadRef: ScopedThreadRef;
+  readonly transparent: boolean;
+}) {
   const gt = useGT();
   const shell = useQuietThreadShell(threadRef);
   const snapshotLoaded = useEnvironmentShellHasSnapshot(threadRef.environmentId);
   // The window has no diff panel or terminal drawer for an embedded thread to borrow.
   const panel: SideChatParentPanel = {
     hostRef: threadRef,
+    transparent,
     openToolDiff: () => {},
     runShellCommand: () => {},
   };
